@@ -1,0 +1,128 @@
+[
+  {
+    "id": "bright",
+    "name": "明燃",
+    "scoreRange": "82-100",
+    "productMeaning": "能量充足、外放、适合行动与表达。",
+    "visualGoal": "火焰明亮、上升感强，核心颜色清晰。",
+    "parameters": {
+      "speed": 0.6,
+      "turbulence": 0.3,
+      "wind": 0,
+      "scale": 0.6,
+      "intensity": 1.1
+    },
+    "modifier": {
+      "speed": "+20%",
+      "turbulence": "+10%",
+      "wind": "0%",
+      "scale": "+8%",
+      "intensity": "+30%"
+    }
+  },
+  {
+    "id": "dim",
+    "name": "暗燃",
+    "scoreRange": "62-81",
+    "productMeaning": "能量内收，适合观察、复盘、慢热推进。",
+    "visualGoal": "火焰保持形体但亮度压低，像在暗处稳定燃烧。",
+    "parameters": {
+      "speed": 0.65,
+      "turbulence": 0.42,
+      "wind": 0,
+      "scale": 0.95,
+      "intensity": 0.82
+    },
+    "modifier": {
+      "speed": "-35%",
+      "turbulence": "-25%",
+      "wind": "0%",
+      "scale": "-5%",
+      "intensity": "-25%"
+    }
+  },
+  {
+    "id": "shifted",
+    "name": "偏色",
+    "scoreRange": "45-61",
+    "productMeaning": "今日行运让本命焰色产生可见偏移。",
+    "visualGoal": "火焰向一侧倾斜，外焰更活跃，颜色有漂移感。",
+    "parameters": {
+      "speed": 0.95,
+      "turbulence": 0.86,
+      "wind": 0.46,
+      "scale": 1.04,
+      "intensity": 1
+    },
+    "modifier": {
+      "speed": "-5%",
+      "turbulence": "+35%",
+      "wind": "+45%",
+      "scale": "+4%",
+      "intensity": "0%"
+    }
+  },
+  {
+    "id": "resonant",
+    "name": "共振",
+    "scoreRange": "76-94",
+    "productMeaning": "内外节奏同步，适合关系连接和灵感表达。",
+    "visualGoal": "湍流增强但不失控，火焰呈现脉冲和双层波动。",
+    "parameters": {
+      "speed": 1.18,
+      "turbulence": 1.12,
+      "wind": 0.12,
+      "scale": 1.18,
+      "intensity": 1.24
+    },
+    "modifier": {
+      "speed": "+15%",
+      "turbulence": "+55%",
+      "wind": "+12%",
+      "scale": "+16%",
+      "intensity": "+20%"
+    }
+  },
+  {
+    "id": "burning",
+    "name": "灼烧",
+    "scoreRange": "18-44",
+    "productMeaning": "能量过热，容易急躁、拉扯或消耗。",
+    "visualGoal": "火焰速度快、噪声粗粝、亮度刺眼，有过载感。",
+    "parameters": {
+      "speed": 2.15,
+      "turbulence": 0.5,
+      "wind": 0.34,
+      "scale": 0.6,
+      "intensity": 1.64
+    },
+    "modifier": {
+      "speed": "+70%",
+      "turbulence": "+60%",
+      "wind": "+35%",
+      "scale": "+20%",
+      "intensity": "+35%"
+    }
+  },
+  {
+    "id": "weak",
+    "name": "熄弱",
+    "scoreRange": "0-17",
+    "productMeaning": "能量不足，适合休整、保护边界、减少消耗。",
+    "visualGoal": "火焰低矮、慢、暗，像将熄未熄的余焰。",
+    "parameters": {
+      "speed": 0.28,
+      "turbulence": 0.22,
+      "wind": -0.1,
+      "scale": 0.74,
+      "intensity": 0.55
+    },
+    "modifier": {
+      "speed": "-70%",
+      "turbulence": "-55%",
+      "wind": "-10%",
+      "scale": "-25%",
+      "intensity": "-45%"
+    }
+  }
+]

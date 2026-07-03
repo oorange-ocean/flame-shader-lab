@@ -1,3 +1,5 @@
+import { FLAME_PALETTES } from "../flameSystem";
+
 export interface AstroResult {
   zodiac: string;
   element: "fire" | "earth" | "air" | "water";
@@ -17,6 +19,28 @@ const ZODIAC_ELEMENTS = {
   Taurus: "earth", Virgo: "earth", Capricorn: "earth",
   Gemini: "air", Libra: "air", Aquarius: "air",
   Cancer: "water", Scorpio: "water", Pisces: "water",
+} as const;
+
+const ZODIAC_NAMES_ZH: Record<string, string> = {
+  Aries: "白羊",
+  Taurus: "金牛",
+  Gemini: "双子",
+  Cancer: "巨蟹",
+  Leo: "狮子",
+  Virgo: "处女",
+  Libra: "天秤",
+  Scorpio: "天蝎",
+  Sagittarius: "射手",
+  Capricorn: "摩羯",
+  Aquarius: "水瓶",
+  Pisces: "双鱼",
+};
+
+const ELEMENT_LABELS = {
+  fire: "火象",
+  earth: "土象",
+  air: "风象",
+  water: "水象",
 } as const;
 
 export const getZodiacAndElement = (dateStr: string): { zodiac: string; element: "fire" | "earth" | "air" | "water" } => {
@@ -45,68 +69,23 @@ export const getZodiacAndElement = (dateStr: string): { zodiac: string; element:
 
 export const calculateBirthFlame = (name: string, dateStr: string, timeStr: string): AstroResult => {
   const { zodiac, element } = getZodiacAndElement(dateStr);
+  const zodiacName = ZODIAC_NAMES_ZH[zodiac] || "白羊";
+  const palette = FLAME_PALETTES.find((item) => item.zodiacSign === zodiacName) || FLAME_PALETTES[0];
+  const birthMoment = [dateStr, timeStr].filter(Boolean).join(" ");
 
-  // Generate dynamic seed based on name length and dates
-  const seed = (name.length + dateStr.replace(/-/g, "").split("").reduce((acc, curr) => acc + parseInt(curr || "0"), 0)) % 4;
-
-  if (element === "fire") {
-    return {
-      zodiac,
-      element,
-      flameName: "赤金炎 · 狂放炽阳",
-      flameDesc: "星盘中流淌着纯粹的火象元素。你的本命之焰是炽热明亮的金色核心，代表极强的开创精神、真诚的自尊与不可磨灭的源动力。",
-      innerColor: "#ffe600",
-      outerColor: "#ff3300",
-      speed: 1.5,
-      turbulence: 0.9,
-      intensity: 1.3,
-      keywords: ["烈性直觉", "纯粹自我", "无限热情"],
-      explanation: "火象能量让你犹如一颗行走的微型太阳。你不惧任何阴影，每一次燃烧都是对世界宣告你的主场。你的爱恨均不带杂质，明亮而磊落。",
-    };
-  } else if (element === "water") {
-    return {
-      zodiac,
-      element,
-      flameName: "幽影深海 · 潮汐冷焰",
-      flameDesc: "被水象能量包裹的静谧灵魂。你的生命之火是一团在深渊中跳动的冷蓝色霓虹，代表无声的直觉、澎湃的内心波涛与深沉的情绪张力。",
-      innerColor: "#00ffff",
-      outerColor: "#2e0854",
-      speed: 0.6,
-      turbulence: 0.7,
-      intensity: 0.9,
-      keywords: ["神秘灵性", "感知共鸣", "宁静幽寂"],
-      explanation: "水象能量赋予你极佳的同理心。你的火焰虽然温度显得温凉，但燃烧极其持久。它在安静处点亮黑暗，是治愈与净化迷途之人的指引之光。",
-    };
-  } else if (element === "air") {
-    return {
-      zodiac,
-      element,
-      flameName: "极光之舞 · 风行幻境",
-      flameDesc: "充满灵动风象气质的焰色。你的火焰呈现粉紫交织的极光羽流状，速度极快，形态变幻无常，象征着对真理的追寻与绝对的思想自由。",
-      innerColor: "#e666ff",
-      outerColor: "#14ffff",
-      speed: 1.8,
-      turbulence: 1.1,
-      intensity: 1.1,
-      keywords: ["风行思维", "超脱视角", "极光变幻"],
-      explanation: "风象分子在空中相互碰撞，点燃了绚丽多彩的极光波。你的思维极快，不喜欢被固定的教条框死。沟通与交换见解是你让生命保持燃烧的最好燃料。",
-    };
-  } else {
-    // earth
-    return {
-      zodiac,
-      element,
-      flameName: "熔岩余晖 · 磐石古金",
-      flameDesc: "土象星盘中蕴含的丰饶古金之火。类似温暖的琥珀和火山深处的熔岩，厚重、缓慢而安稳，代表极高的耐心、物质丰饶与笃定的秩序感。",
-      innerColor: "#ffaa00",
-      outerColor: "#8b4513",
-      speed: 0.7,
-      turbulence: 0.5,
-      intensity: 1.0,
-      keywords: ["守序笃定", "匠心积淀", "温暖安全"],
-      explanation: "土象能量让你的生命之火极具稳定性。你不需要烟花般的短暂灿烂，你更像壁炉中历经数小时依然散发融融暖意的红炭，代表着最可靠的守护。",
-    };
-  }
+  return {
+    zodiac,
+    element,
+    flameName: `${palette.name} · ${zodiacName}`,
+    flameDesc: palette.meaning,
+    innerColor: palette.colors.core,
+    outerColor: palette.colors.edge,
+    speed: palette.motion.speed,
+    turbulence: palette.motion.turbulence,
+    intensity: palette.motion.intensity,
+    keywords: [zodiacName, palette.name, ELEMENT_LABELS[element]],
+    explanation: `${name || "你"}的本命焰色取自${zodiacName}槽位。${birthMoment ? `出生时刻 ${birthMoment} 会继续影响主副焰比例；` : ""}${palette.meaning}${palette.designNotes}`,
+  };
 };
 
 export interface ReactionResult {

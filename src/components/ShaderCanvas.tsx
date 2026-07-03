@@ -11,8 +11,13 @@ interface ShaderCanvasProps {
     scale: number;
     intensity: number;
   };
+  paused?: boolean;
+  transparent?: boolean;
+  timeOffset?: number;
+  className?: string;
   onCompileError?: (error: string | null) => void;
   onCompileSuccess?: () => void;
+  onFpsChange?: (fps: number) => void;
 }
 
 // Simple Fullscreen Quad Vertex Shader (GLSL ES 1.00)
@@ -40,8 +45,13 @@ const hexToRgbVec3 = (hex: string): [number, number, number] => {
 export default function ShaderCanvas({
   shaderCode,
   parameters,
+  paused = false,
+  transparent = false,
+  timeOffset = 0,
+  className = "",
   onCompileError,
   onCompileSuccess,
+  onFpsChange,
 }: ShaderCanvasProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -49,14 +59,36 @@ export default function ShaderCanvas({
   const programRef = useRef<WebGLProgram | null>(null);
   const bufferRef = useRef<WebGLBuffer | null>(null);
   const animationFrameRef = useRef<number | null>(null);
-  const startTimeRef = useRef<number>(Date.now());
+  const elapsedSecondsRef = useRef(0);
+  const lastFrameTimeRef = useRef<number | null>(null);
+  const fpsFrameCountRef = useRef(0);
+  const fpsWindowStartRef = useRef<number | null>(null);
   const mouseRef = useRef<[number, number]>([0.5, 0.5]);
+  const pausedRef = useRef(paused);
+  const isDraggingRef = useRef(false);
 
   // Keep references to latest parameters so the rendering loop can access them without trigger effects
   const latestParamsRef = useRef(parameters);
   useEffect(() => {
     latestParamsRef.current = parameters;
   }, [parameters]);
+
+  useEffect(() => {
+    pausedRef.current = paused;
+  }, [paused]);
+
+  useEffect(() => {
+    const stopDragging = () => {
+      isDraggingRef.current = false;
+    };
+
+    window.addEventListener("mouseup", stopDragging);
+    window.addEventListener("blur", stopDragging);
+    return () => {
+      window.removeEventListener("mouseup", stopDragging);
+      window.removeEventListener("blur", stopDragging);
+    };
+  }, []);
 
   // Track compilation parameters
   useEffect(() => {
@@ -159,9 +191,30 @@ export default function ShaderCanvas({
 
     resizeObserver.observe(container);
 
-    const render = () => {
+    const render = (timestamp: number) => {
       const gl = glRef.current;
       const program = programRef.current;
+
+      if (lastFrameTimeRef.current === null) {
+        lastFrameTimeRef.current = timestamp;
+      }
+      const deltaSeconds = Math.min((timestamp - lastFrameTimeRef.current) / 1000, 0.1);
+      lastFrameTimeRef.current = timestamp;
+
+      if (!pausedRef.current) {
+        elapsedSecondsRef.current += deltaSeconds;
+      }
+
+      if (!fpsWindowStartRef.current) {
+        fpsWindowStartRef.current = timestamp;
+      }
+      fpsFrameCountRef.current += 1;
+      const fpsWindowMs = timestamp - fpsWindowStartRef.current;
+      if (fpsWindowMs >= 500) {
+        onFpsChange?.(Math.round((fpsFrameCountRef.current * 1000) / fpsWindowMs));
+        fpsFrameCountRef.current = 0;
+        fpsWindowStartRef.current = timestamp;
+      }
 
       if (gl && program) {
         // Robust defensive resize fallback in the frame loop
@@ -210,7 +263,7 @@ export default function ShaderCanvas({
         const mouseLocation = gl.getUniformLocation(program, "u_mouse");
 
         if (resolutionLocation) gl.uniform2f(resolutionLocation, canvas.width, canvas.height);
-        if (timeLocation) gl.uniform1f(timeLocation, (Date.now() - startTimeRef.current) / 1000.0);
+        if (timeLocation) gl.uniform1f(timeLocation, elapsedSecondsRef.current + timeOffset);
         if (mouseLocation) gl.uniform2f(mouseLocation, mouseRef.current[0], mouseRef.current[1]);
 
         // Bind custom parameter Uniforms
@@ -241,7 +294,7 @@ export default function ShaderCanvas({
       animationFrameRef.current = requestAnimationFrame(render);
     };
 
-    render();
+    animationFrameRef.current = requestAnimationFrame(render);
 
     return () => {
       resizeObserver.disconnect();
@@ -249,7 +302,7 @@ export default function ShaderCanvas({
         cancelAnimationFrame(animationFrameRef.current);
       }
     };
-  }, []); // Run animation loop once on mount
+  }, [onFpsChange, timeOffset]); // Run animation loop once on mount and when timing callbacks change
 
   // Cleanup WebGL resources on final unmount
   useEffect(() => {
@@ -268,8 +321,7 @@ export default function ShaderCanvas({
     };
   }, []);
 
-  // Capture Mouse Moves
-  const handleMouseMove = (e: React.MouseEvent<HTMLCanvasElement>) => {
+  const updateMouseUniform = (e: React.MouseEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const rect = canvas.getBoundingClientRect();
@@ -278,18 +330,40 @@ export default function ShaderCanvas({
     mouseRef.current = [x, y];
   };
 
+  const handleMouseDown = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    if (e.button !== 0) return;
+    isDraggingRef.current = true;
+    updateMouseUniform(e);
+  };
+
+  const handleMouseMove = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    if (!isDraggingRef.current) return;
+    updateMouseUniform(e);
+  };
+
+  const handleMouseUp = () => {
+    isDraggingRef.current = false;
+  };
+
   return (
     <div
       id="canvas-container"
       ref={containerRef}
-      className="relative w-full h-full flex items-center justify-center select-none overflow-hidden bg-slate-950"
+      className={`relative w-full h-full flex items-center justify-center select-none overflow-hidden ${
+        transparent ? "bg-transparent" : "bg-slate-950"
+      } ${className}`}
     >
       {/* Dynamic ambient background glow that is highly performant and safe */}
-      <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(255,80,0,0.06)_0%,transparent_70%)] pointer-events-none" />
+      {!transparent && (
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(255,80,0,0.06)_0%,transparent_70%)] pointer-events-none" />
+      )}
       <canvas
         ref={canvasRef}
-        className="w-full h-full block cursor-crosshair relative z-10"
+        className="w-full h-full block cursor-grab active:cursor-grabbing relative z-10"
+        onMouseDown={handleMouseDown}
         onMouseMove={handleMouseMove}
+        onMouseUp={handleMouseUp}
+        onMouseLeave={handleMouseUp}
       />
     </div>
   );

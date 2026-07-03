@@ -7,9 +7,10 @@ interface ReactionLabProps {
   userElement: "fire" | "earth" | "air" | "water" | null;
   userName: string;
   onFuse: (result: ReactionResult) => void;
+  onReset?: () => void;
 }
 
-export default function ReactionLab({ userElement, userName, onFuse }: ReactionLabProps) {
+export default function ReactionLab({ userElement, userName, onFuse, onReset }: ReactionLabProps) {
   const [partnerName, setPartnerName] = useState("");
   const [partnerDate, setPartnerDate] = useState("1998-10-15");
   const [relationType, setRelationType] = useState<"love" | "friend" | "work">("love");
@@ -209,7 +210,10 @@ export default function ReactionLab({ userElement, userName, onFuse }: ReactionL
             <div className="pt-2 border-t border-slate-900 flex gap-2">
               <button
                 id="btn-reaction-reset"
-                onClick={() => setResult(null)}
+                onClick={() => {
+                  setResult(null);
+                  onReset?.();
+                }}
                 className="flex-1 py-2 bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-slate-300 text-[11px] font-medium rounded-lg transition-colors cursor-pointer text-center"
               >
                 再次测试
