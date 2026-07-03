@@ -1616,6 +1616,15 @@ export default function App() {
                       </p>
                     </div>
 
+                    <div className="rounded-xl border border-amber-500/25 bg-amber-500/10 px-3 py-2.5 text-xs text-amber-100/90">
+                      <div className="flex items-start gap-2">
+                        <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-300" />
+                        <p className="leading-relaxed">
+                          合盘动效仍在施工中：当前只用于确认反应方向和参数手感，动画节奏、合并过程与性能表现都未必满足最终预期。
+                        </p>
+                      </div>
+                    </div>
+
                     <div className="grid grid-cols-1 gap-2">
                       {flameReactions.map((reaction) => (
                         <button
