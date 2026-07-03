@@ -112,24 +112,78 @@ export const calculateBirthFlame = (name: string, dateStr: string, timeStr: stri
 export interface ReactionResult {
   title: string;
   score: number;
-  intensity: "蒸汽共鸣" | "爆燃融铸" | "镜像孪生" | "温火守候";
+  intensity: "融合" | "共振" | "蒸发" | "点燃" | "灼伤" | "净化";
   innerColor: string;
   outerColor: string;
+  userFlame: FlameProfile;
+  partnerFlame: FlameProfile;
   description: string;
-  tips: string;
+  attraction: string;
+  conflict: string;
+  advice: string;
 }
 
+export interface FlameProfile {
+  element: "fire" | "earth" | "air" | "water";
+  primary: string;
+  secondary: string;
+  innerColor: string;
+  outerColor: string;
+}
+
+const ELEMENT_FLAME_PROFILES: Record<string, FlameProfile> = {
+  fire: {
+    element: "fire",
+    primary: "赤金主焰",
+    secondary: "白热点火",
+    innerColor: "#ffe600",
+    outerColor: "#ff3300",
+  },
+  water: {
+    element: "water",
+    primary: "雾蓝冷焰",
+    secondary: "幽紫潮汐",
+    innerColor: "#8ffbff",
+    outerColor: "#2e0854",
+  },
+  air: {
+    element: "air",
+    primary: "极光紫焰",
+    secondary: "青色风羽",
+    innerColor: "#e666ff",
+    outerColor: "#14ffff",
+  },
+  earth: {
+    element: "earth",
+    primary: "熔岩琥珀",
+    secondary: "古金余烬",
+    innerColor: "#ffaa00",
+    outerColor: "#8b4513",
+  },
+};
+
+export const getElementFlameProfile = (element: string): FlameProfile => {
+  return ELEMENT_FLAME_PROFILES[element] || ELEMENT_FLAME_PROFILES.fire;
+};
+
 export const calculateReaction = (el1: string, el2: string): ReactionResult => {
+  const userFlame = getElementFlameProfile(el1);
+  const partnerFlame = getElementFlameProfile(el2);
+
   // fire + water
   if ((el1 === "fire" && el2 === "water") || (el1 === "water" && el2 === "fire")) {
     return {
       title: "蒸汽共振 (Steam Resonance)",
       score: 88,
-      intensity: "蒸汽共鸣",
+      intensity: "蒸发",
       innerColor: "#e066ff",
       outerColor: "#00e5ee",
+      userFlame,
+      partnerFlame,
       description: "当绝对的力量遇到深邃的直觉，你们激荡出大片缥缈的粉紫色蒸汽，交界处电荷共鸣。这是一次充满张力、令人欲罢不能的强烈吸引。",
-      tips: "火需要水来冷静，水需要火来点燃热情。但注意节奏，否则火易被扑灭，水易被烧干。保持边界是共燃的关键。",
+      attraction: "一个人负责点燃行动，一个人负责冷却情绪，彼此会被对方缺少的温度吸引。",
+      conflict: "节奏不一致时，火会觉得水太慢，水会觉得火太急，容易形成追逐与退缩。",
+      advice: "把情绪冷却和行动推进分成两个阶段处理，先安抚，再决策。",
     };
   }
   // fire + fire
@@ -137,11 +191,15 @@ export const calculateReaction = (el1: string, el2: string): ReactionResult => {
     return {
       title: "太阳耀斑 (Solar Flare / 瞬间爆燃)",
       score: 95,
-      intensity: "爆燃融铸",
+      intensity: "点燃",
       innerColor: "#ffffff",
       outerColor: "#ff1493",
+      userFlame,
+      partnerFlame,
       description: "两团太阳般狂热的火焰猛烈相撞，瞬间产生毁灭性的电磁能量。这是一种极度耀眼、充满戏剧性与开创性的白热化关系。",
-      tips: "激情无人能敌，但请注意过热容易灼伤彼此。学会在狂欢后给彼此留出冷却和独处的空间，防止虚脱熄灭。",
+      attraction: "你们都能直接回应彼此的热情，关系很容易快速升温。",
+      conflict: "双方都想主导火势，争执时容易从表达变成互相灼伤。",
+      advice: "为高强度互动设置冷却时间，避免把一时胜负感带进长期关系。",
     };
   }
   // air + fire
@@ -149,11 +207,15 @@ export const calculateReaction = (el1: string, el2: string): ReactionResult => {
     return {
       title: "燎原之风 (Wildfire Breath)",
       score: 92,
-      intensity: "爆燃融铸",
+      intensity: "点燃",
       innerColor: "#ff9900",
       outerColor: "#39ff14",
+      userFlame,
+      partnerFlame,
       description: "风助火势，风象的智慧火花瞬间卷入火象的熊熊烈焰，形成直冲云霄的卷风火龙卷。思想与行动在此刻完美咬合，极具表现力。",
-      tips: "风给火提供了最充分的施展空间，火赋予风切实的质感。是非常完美的创造和创业组合，但千万不要光说不练。",
+      attraction: "风提供想法和空间，火提供行动和推进，灵感很容易被马上点燃。",
+      conflict: "风可能停留在变化和讨论里，火则希望立刻落地，容易出现承诺落差。",
+      advice: "把灵感拆成很小的行动约定，保持速度，也保留自由度。",
     };
   }
   // water + air
@@ -161,11 +223,15 @@ export const calculateReaction = (el1: string, el2: string): ReactionResult => {
     return {
       title: "幽浮霓虹 (Nebula Wisp)",
       score: 75,
-      intensity: "镜像孪生",
+      intensity: "共振",
       innerColor: "#00ffff",
       outerColor: "#8b008b",
+      userFlame,
+      partnerFlame,
       description: "湿润的水雾与灵动的风在虚空相遇，凝结成一团散发荧光、变幻莫测的精灵之焰。你们之间充满神交和天马行空的哲学讨论。",
-      tips: "思维极其合拍，充满了柏拉图式的灵魂默契。但需要警惕关系落不到实处，多在现实世界中一起做一些扎实的事情吧。",
+      attraction: "情绪直觉与思想流动互相放大，容易产生灵魂默契和深夜长谈。",
+      conflict: "过度停留在感受和想象里，现实安排容易被拖延。",
+      advice: "保留精神交流，同时固定一些现实中的共同节律。",
     };
   }
   // earth + earth
@@ -173,11 +239,15 @@ export const calculateReaction = (el1: string, el2: string): ReactionResult => {
     return {
       title: "磐石晶簇 (Amber Crystalline)",
       score: 85,
-      intensity: "温火守候",
+      intensity: "融合",
       innerColor: "#ffd700",
       outerColor: "#5c3317",
+      userFlame,
+      partnerFlame,
       description: "两颗厚重安稳的灵魂。火焰像古老的琥珀或熔岩晶簇，以几乎看不出移动的极慢速度在漫长岁月中稳定燃烧，极具安全感。",
-      tips: "你们是世俗和感情中最踏实牢固的港湾。然而长期稳固也容易缺乏新鲜感，适度增加一些仪式感和未知探险能让火重焕生机。",
+      attraction: "你们都能提供可靠感，关系像慢慢叠加的热量，越久越稳。",
+      conflict: "稳定也可能变成惯性，冲突容易沉默堆积。",
+      advice: "定期制造小变化和明确表达，不要让安全感变成停滞。",
     };
   }
   // earth + water
@@ -185,11 +255,15 @@ export const calculateReaction = (el1: string, el2: string): ReactionResult => {
     return {
       title: "沃土之泉 (Rich Oasis)",
       score: 90,
-      intensity: "温火守候",
+      intensity: "净化",
       innerColor: "#32cd32",
       outerColor: "#228b22",
+      userFlame,
+      partnerFlame,
       description: "水流滋润了干涸的土壤，在熔岩大地开垦出绿色的丰饶绿洲。这是一股极具滋养力的暖意火焰，代表长期温火守护，平静而极其治愈。",
-      tips: "极其般配的天然组合。一方给予滋养，另一方给予厚实框架。多沟通内心深处细微的情感变化，能让绿洲更加丰盈。",
+      attraction: "一方给予情绪滋养，另一方给予现实承托，容易形成修复性的安全关系。",
+      conflict: "水的敏感可能碰上土的迟缓，细微情绪不说出口就会淤积。",
+      advice: "把照顾具体化，把感受说清楚，关系会越养越丰盈。",
     };
   }
   // earth + fire
@@ -197,21 +271,29 @@ export const calculateReaction = (el1: string, el2: string): ReactionResult => {
     return {
       title: "地幔岩浆 (Mantle Lava)",
       score: 80,
-      intensity: "温火守候",
+      intensity: "灼伤",
       innerColor: "#ff3300",
       outerColor: "#3d1000",
+      userFlame,
+      partnerFlame,
       description: "烈火深入地壳，将磐石融化为暗流涌动的地下熔岩。外表平静如常，内心岩浆翻滚，极具深度爆发力，情感和责任感相互锁定。",
-      tips: "一方提供无限安全壁垒，一方激发雄心壮志。但如果产生矛盾容易冷战，火象的急躁容易撞上土象的执拗，需要及时把话说开。",
+      attraction: "火让土动起来，土让火有落点，彼此能把冲动变成建设。",
+      conflict: "火的急躁容易撞上土的固执，热量被压住后会变成地下岩浆。",
+      advice: "冲突出现时尽快命名需求，不要让沉默把温度推高。",
     };
   }
   // air + earth
   return {
     title: "飞尘流霞 (Dusty Sunset Glow)",
     score: 70,
-    intensity: "镜像孪生",
+    intensity: "共振",
     innerColor: "#ffd700",
     outerColor: "#708090",
+    userFlame,
+    partnerFlame,
     description: "风拂过广袤的荒漠，卷起一层金色的飞沙，在夕阳的照射下，火焰呈现出一层深灰黄色的柔和烟霞，充满哲思与冷寂感。",
-    tips: "一个务实沉稳，一个思想灵动。容易在现实执行力（土）和抽象思维（风）中产生认知分歧，学着欣赏对方独特的生命逻辑能突破局限。",
+    attraction: "一个带来结构，一个带来视角，彼此能打开对方不常使用的生命逻辑。",
+    conflict: "现实执行和抽象思考容易互相嫌慢或嫌飘。",
+    advice: "先确认目标，再分别给出现实路径和想象空间，让两种节奏都有位置。",
   };
 };

@@ -40,7 +40,7 @@ export default function ReactionLab({ userElement, userName, onFuse }: ReactionL
           关系焰色反应 (Synastry Flame Lab)
         </h3>
         <p className="text-xs text-slate-400 font-sans leading-relaxed">
-          将两颗灵魂的本命能量投入熔炉，产生动态的物理融合反应。计算你们相遇后的<b>火焰结合比、冲突温度与共燃契合度</b>。
+          输入对方出生信息，生成双方主焰色、副焰色、焰色反应分数，以及吸引机制、冲突温度和长期共燃建议。
         </p>
       </div>
 
@@ -85,7 +85,7 @@ export default function ReactionLab({ userElement, userName, onFuse }: ReactionL
 
               <div>
                 <label className="block text-[10px] font-mono text-slate-400 uppercase mb-1.5">
-                  引力磁场类型
+                  关系类型
                 </label>
                 <div className="grid grid-cols-3 gap-2">
                   {(["love", "friend", "work"] as const).map((type) => (
@@ -137,7 +137,7 @@ export default function ReactionLab({ userElement, userName, onFuse }: ReactionL
             <div className="space-y-1">
               <p className="text-xs font-mono text-pink-400 uppercase tracking-widest">能量核融合中...</p>
               <p className="text-[10px] text-slate-500">
-                正在叠加 {userName || "观星者"} 的 {userElement || "火"} 象元素与 {partnerName} 的星盘内核...
+                正在叠加 {userName || "观星者"} 与 {partnerName} 的本命焰色...
               </p>
             </div>
           </motion.div>
@@ -159,7 +159,7 @@ export default function ReactionLab({ userElement, userName, onFuse }: ReactionL
 
             <div className="flex justify-between items-start">
               <div>
-                <span className="text-[10px] font-mono text-pink-400 uppercase tracking-wider block">【 焰色物理反应 】</span>
+                <span className="text-[10px] font-mono text-pink-400 uppercase tracking-wider block">【 焰色反应结果 】</span>
                 <h4 className="font-display text-base font-bold text-slate-100 mt-0.5">
                   {result.title}
                 </h4>
@@ -169,16 +169,42 @@ export default function ReactionLab({ userElement, userName, onFuse }: ReactionL
               </div>
             </div>
 
+            <div className="grid grid-cols-2 gap-2">
+              {[
+                { label: userName || "你", flame: result.userFlame },
+                { label: partnerName, flame: result.partnerFlame },
+              ].map((item) => (
+                <div key={item.label} className="p-3 bg-slate-950/60 rounded-lg border border-slate-900">
+                  <div className="flex items-center gap-2 mb-2">
+                    <span
+                      className="w-3 h-3 rounded-full border border-white/10"
+                      style={{ backgroundColor: item.flame.innerColor }}
+                    />
+                    <span className="text-[10px] font-mono text-slate-500 uppercase truncate">{item.label}</span>
+                  </div>
+                  <p className="text-[11px] text-slate-200 font-semibold">{item.flame.primary}</p>
+                  <p className="text-[10px] text-slate-500 mt-0.5">{item.flame.secondary}</p>
+                </div>
+              ))}
+            </div>
+
             <div className="p-3 bg-slate-950/60 rounded-lg text-xs leading-relaxed text-slate-300 border border-slate-900">
+              <span className="text-[10px] font-mono text-pink-400 uppercase block mb-1">
+                反应类型 · {result.intensity}
+              </span>
               {result.description}
             </div>
 
-            <div className="space-y-1">
-              <span className="text-[10px] font-mono text-slate-500 uppercase block">【 长期共燃建议 】</span>
-              <p className="text-[11px] text-slate-400 leading-relaxed">
-                {result.tips}
-              </p>
-            </div>
+            {[
+              ["吸引机制", result.attraction],
+              ["冲突温度", result.conflict],
+              ["相处建议", result.advice],
+            ].map(([label, copy]) => (
+              <div key={label} className="space-y-1">
+                <span className="text-[10px] font-mono text-slate-500 uppercase block">【 {label} 】</span>
+                <p className="text-[11px] text-slate-400 leading-relaxed">{copy}</p>
+              </div>
+            ))}
 
             <div className="pt-2 border-t border-slate-900 flex gap-2">
               <button

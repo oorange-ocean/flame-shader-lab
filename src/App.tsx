@@ -2,21 +2,19 @@ import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import {
   Flame,
-  Wand2,
-  Code,
   Heart,
   Sliders,
   ChevronRight,
   ChevronLeft,
-  X,
-  Volume2,
-  VolumeX,
   Info,
   Sparkles,
   Zap,
   RotateCcw,
-  RefreshCw,
-  Github,
+  Copy,
+  CheckCircle,
+  Palette,
+  Layers,
+  type LucideIcon,
 } from "lucide-react";
 import ShaderCanvas from "./components/ShaderCanvas";
 import Onboarding from "./components/Onboarding";
@@ -25,6 +23,14 @@ import EditorView from "./components/EditorView";
 import ReactionLab from "./components/ReactionLab";
 import { FLAME_PRESETS, FlamePreset } from "./presets";
 import { calculateBirthFlame, AstroResult, ReactionResult } from "./utils/astrology";
+import {
+  FLAME_MODULES,
+  FLAME_PALETTES,
+  FLAME_STATES,
+  FlameStateId,
+  applyFlamePalette,
+  applyFlameState,
+} from "./flameSystem";
 
 // Helper functions to manage persistence of customized presets
 const getSavedParams = (presetId: string, defaultParams: FlamePreset["parameters"]): FlamePreset["parameters"] => {
@@ -97,6 +103,24 @@ const removeSavedState = (presetId: string) => {
     console.error("Failed to reset custom state from localStorage:", e);
   }
 };
+
+const CATEGORY_LABELS: Record<FlamePreset["category"], string> = {
+  natal: "本命",
+  transit: "每日",
+  synastry: "关系",
+  fantasy: "探索",
+};
+
+type SidebarTab = "overview" | "states" | "palette" | "alchemy" | "editor" | "synastry";
+
+const SIDEBAR_TABS: Array<{ id: SidebarTab; label: string; Icon: LucideIcon }> = [
+  { id: "overview", label: "总览", Icon: Layers },
+  { id: "states", label: "状态", Icon: Sliders },
+  { id: "palette", label: "焰色", Icon: Palette },
+  { id: "alchemy", label: "AI", Icon: Zap },
+  { id: "editor", label: "源码", Icon: Info },
+  { id: "synastry", label: "合盘", Icon: Heart },
+];
 
 export default function App() {
   // Onboarding state - restore from localStorage if exists
@@ -305,7 +329,9 @@ export default function App() {
 
   // UI state
   const [sidebarOpen, setSidebarOpen] = useState(true);
-  const [activeTab, setActiveTab] = useState<"presets" | "tuning" | "alchemy" | "editor" | "synastry">("presets");
+  const [activeTab, setActiveTab] = useState<SidebarTab>("overview");
+  const [selectedStateId, setSelectedStateId] = useState<FlameStateId | null>(null);
+  const [copiedExport, setCopiedExport] = useState(false);
   const [compileError, setCompileError] = useState<string | null>(null);
 
   // Gemini state
@@ -322,6 +348,7 @@ export default function App() {
     const savedCode = getSavedShader(preset.id, preset.shaderCode);
     setCurrentShaderCode(savedCode);
     setCompileError(null);
+    setSelectedStateId(null);
   };
 
   // Onboarding complete handler
@@ -422,6 +449,65 @@ export default function App() {
     } catch (e) {
       console.error(e);
     }
+    setSelectedStateId(null);
+  };
+
+  const handleApplyFlameState = (state: (typeof FLAME_STATES)[number]) => {
+    const updated = applyFlameState(customParams, state);
+    setCustomParams(updated);
+    saveParams(activePreset.id, updated);
+    setSelectedStateId(state.id);
+  };
+
+  const handleApplyPalette = (palette: (typeof FLAME_PALETTES)[number]) => {
+    const updated = applyFlamePalette(customParams, palette);
+    setCustomParams(updated);
+    saveParams(activePreset.id, updated);
+  };
+
+  const handleCopyDesignRecipe = async () => {
+    const recipe = {
+      productLayer: CATEGORY_LABELS[activePreset.category],
+      presetId: activePreset.id,
+      presetName: activePreset.name,
+      flameState: FLAME_STATES.find((state) => state.id === selectedStateId)?.name || "自定义",
+      colors: {
+        innerCore: customParams.colorInner,
+        outerFlame: customParams.colorOuter,
+      },
+      shaderUniforms: customParams,
+      shaderCode: currentShaderCode,
+    };
+
+    const recipeText = JSON.stringify(recipe, null, 2);
+    const copyWithTextarea = () => {
+      const textarea = document.createElement("textarea");
+      textarea.value = recipeText;
+      textarea.style.position = "fixed";
+      textarea.style.opacity = "0";
+      document.body.appendChild(textarea);
+      textarea.focus();
+      textarea.select();
+      document.execCommand("copy");
+      document.body.removeChild(textarea);
+    };
+
+    try {
+      if (navigator.clipboard?.writeText) {
+        try {
+          await navigator.clipboard.writeText(recipeText);
+        } catch {
+          copyWithTextarea();
+        }
+      } else {
+        copyWithTextarea();
+      }
+      setCopiedExport(true);
+      setTimeout(() => setCopiedExport(false), 1800);
+    } catch (e) {
+      console.error("Failed to copy design recipe:", e);
+      setCopiedExport(false);
+    }
   };
 
   // Gemini Forge handler
@@ -488,15 +574,20 @@ export default function App() {
 
   // Relationship Fusion handler
   const handleSynastryFuse = (result: ReactionResult) => {
+    const reactionMotion: Record<ReactionResult["intensity"], Pick<FlamePreset["parameters"], "speed" | "turbulence" | "wind" | "scale" | "intensity">> = {
+      融合: { speed: 0.9, turbulence: 0.65, wind: 0.0, scale: 1.12, intensity: 1.1 },
+      共振: { speed: 1.25, turbulence: 1.15, wind: 0.14, scale: 1.18, intensity: 1.25 },
+      蒸发: { speed: 1.45, turbulence: 0.95, wind: 0.22, scale: 1.16, intensity: 1.25 },
+      点燃: { speed: 1.9, turbulence: 1.35, wind: 0.36, scale: 1.25, intensity: 1.55 },
+      灼伤: { speed: 2.05, turbulence: 1.5, wind: 0.45, scale: 1.3, intensity: 1.65 },
+      净化: { speed: 0.75, turbulence: 0.55, wind: -0.08, scale: 1.05, intensity: 1.0 },
+    };
+
     // Generate specialized reaction parameters
     const synastryParams = {
-      speed: 1.5,
-      turbulence: 0.8,
+      ...reactionMotion[result.intensity],
       colorInner: result.innerColor,
       colorOuter: result.outerColor,
-      wind: result.intensity === "爆燃融铸" ? 0.4 : result.intensity === "蒸汽共鸣" ? 0.2 : 0.0,
-      scale: 1.1,
-      intensity: 1.3,
     };
 
     // We can use the dynamic Synastry shader source
@@ -515,7 +606,11 @@ export default function App() {
     localStorage.setItem("flame_active_preset_id", "synastry_resonance");
     setCustomParams(synastryParams);
     setCurrentShaderCode(synastryPreset.shaderCode);
+    setSelectedStateId(null);
   };
+
+  const activeModule = FLAME_MODULES.find((module) => module.id === activePreset.category) || FLAME_MODULES[0];
+  const presetsForModule = (category: FlamePreset["category"]) => FLAME_PRESETS.filter((preset) => preset.category === category);
 
   return (
     <div className="w-screen h-screen flex overflow-hidden bg-slate-950 font-sans text-slate-200 select-none relative">
@@ -541,7 +636,7 @@ export default function App() {
             </div>
             <div>
               <h1 className="font-display text-sm font-bold tracking-tight text-slate-100 flex items-center gap-1.5">
-                Flame Shader Lab
+                人生焰火设计台
                 {userProfile && (
                   <span className="text-[10px] font-mono font-medium px-2 py-0.5 bg-orange-500/10 text-orange-400 rounded-full">
                     {userProfile.name} 的本命
@@ -549,7 +644,7 @@ export default function App() {
                 )}
               </h1>
               <p className="text-[9px] font-mono text-slate-400 uppercase tracking-wider">
-                WebGL ES 1.00 Procedural Flame Renderer
+                Life Flame Shader System · WebGL Live Preview
               </p>
             </div>
           </div>
@@ -612,299 +707,294 @@ export default function App() {
 
             {/* Sidebar Title */}
             <div className="p-6 border-b border-slate-900">
-              <div className="flex items-center gap-1.5 mb-1">
+              <div className="flex items-center gap-1.5 mb-2">
                 <Flame className="w-4 h-4 text-orange-500 animate-pulse" />
                 <span className="text-[11px] font-mono text-slate-500 uppercase tracking-wider">
-                  着色器炼金工房
+                  Life Flame System
                 </span>
               </div>
-              <h2 className="font-display text-lg font-bold tracking-tight text-slate-100">
-                {activePreset.name}
-              </h2>
-              <p className="text-xs text-slate-400 leading-relaxed mt-1 font-sans">
-                {activePreset.description}
-              </p>
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h2 className="font-display text-lg font-bold tracking-tight text-slate-100">
+                    {activeModule.name}
+                  </h2>
+                  <p className="text-xs text-slate-400 leading-relaxed mt-1 font-sans">
+                    {activeModule.headline}
+                  </p>
+                </div>
+                <span className="shrink-0 px-2 py-1 rounded-md bg-slate-900 text-[10px] font-mono text-orange-300 border border-slate-800">
+                  {CATEGORY_LABELS[activePreset.category]}
+                </span>
+              </div>
+              <div className="mt-4 p-3 bg-slate-900/30 border border-slate-900 rounded-xl">
+                <p className="text-[10px] font-mono text-slate-500 uppercase mb-1">当前画布</p>
+                <p className="text-sm font-semibold text-slate-100">{activePreset.name}</p>
+                <p className="text-[11px] text-slate-400 leading-relaxed mt-1">{activePreset.description}</p>
+                <div className="flex items-center gap-2 mt-3">
+                  <span className="w-5 h-5 rounded-full border border-white/10" style={{ backgroundColor: customParams.colorInner }} />
+                  <span className="w-5 h-5 rounded-full border border-white/10" style={{ backgroundColor: customParams.colorOuter }} />
+                  <span className="text-[10px] font-mono text-slate-500">
+                    {selectedStateId ? FLAME_STATES.find((state) => state.id === selectedStateId)?.name : "自定义状态"}
+                  </span>
+                </div>
+              </div>
             </div>
 
             {/* Tab navigation headers */}
-            <div className="px-4 py-2 border-b border-slate-900/60 bg-slate-950 flex gap-1">
-              <button
-                id="tab-btn-presets"
-                onClick={() => setActiveTab("presets")}
-                className={`flex-1 py-1.5 px-1 rounded-lg text-xs font-medium transition-colors text-center cursor-pointer ${
-                  activeTab === "presets" ? "bg-slate-900 text-slate-100" : "text-slate-400 hover:text-slate-200"
-                }`}
-              >
-                谱系
-              </button>
-              <button
-                id="tab-btn-tuning"
-                onClick={() => setActiveTab("tuning")}
-                className={`flex-1 py-1.5 px-1 rounded-lg text-xs font-medium transition-colors text-center cursor-pointer ${
-                  activeTab === "tuning" ? "bg-slate-900 text-slate-100" : "text-slate-400 hover:text-slate-200"
-                }`}
-              >
-                调校
-              </button>
-              <button
-                id="tab-btn-alchemy"
-                onClick={() => setActiveTab("alchemy")}
-                className={`flex-1 py-1.5 px-1 rounded-lg text-xs font-medium transition-colors text-center cursor-pointer flex items-center justify-center gap-1 ${
-                  activeTab === "alchemy" ? "bg-orange-500/10 text-orange-400 border border-orange-500/20" : "text-slate-400 hover:text-slate-200"
-                }`}
-              >
-                <Zap className="w-3 h-3 text-orange-500" />
-                AI炼制
-              </button>
-              <button
-                id="tab-btn-editor"
-                onClick={() => setActiveTab("editor")}
-                className={`flex-1 py-1.5 px-1 rounded-lg text-xs font-medium transition-colors text-center cursor-pointer ${
-                  activeTab === "editor" ? "bg-slate-900 text-slate-100" : "text-slate-400 hover:text-slate-200"
-                }`}
-              >
-                源码
-              </button>
-              <button
-                id="tab-btn-synastry"
-                onClick={() => setActiveTab("synastry")}
-                className={`flex-1 py-1.5 px-1 rounded-lg text-xs font-medium transition-colors text-center cursor-pointer flex items-center justify-center gap-0.5 ${
-                  activeTab === "synastry" ? "bg-pink-500/10 text-pink-400 border border-pink-500/20" : "text-slate-400 hover:text-slate-200"
-                }`}
-              >
-                <Heart className="w-3 h-3 text-pink-500 shrink-0" />
-                合盘
-              </button>
+            <div className="px-4 py-2 border-b border-slate-900/60 bg-slate-950 grid grid-cols-6 gap-1">
+              {SIDEBAR_TABS.map(({ id, label, Icon }) => (
+                <button
+                  key={id}
+                  id={`tab-btn-${id}`}
+                  onClick={() => setActiveTab(id)}
+                  className={`py-1.5 px-1 rounded-lg text-[11px] font-medium transition-colors text-center cursor-pointer flex items-center justify-center gap-1 ${
+                    activeTab === id ? "bg-slate-900 text-slate-100 border border-slate-800" : "text-slate-400 hover:text-slate-200"
+                  }`}
+                >
+                  <Icon className="w-3 h-3 shrink-0" />
+                  {label}
+                </button>
+              ))}
             </div>
 
             {/* Scrollable tab workspace */}
             <div className="flex-1 overflow-y-auto p-6 space-y-6">
-              {activeTab === "presets" && (
-                <div className="space-y-4">
-                  <span className="text-[10px] font-mono text-slate-500 uppercase tracking-wider block">
-                    【 能量焰色谱系 Presets 】
-                  </span>
-                  <div className="grid grid-cols-1 gap-3">
-                    {/* Reconstructed birth customized preset */}
-                    {birthPreset && (
-                      <button
-                        key={birthPreset.id}
-                        id={`btn-preset-${birthPreset.id}`}
-                        onClick={() => handleSelectPreset(birthPreset)}
-                        className={`w-full p-4 border rounded-2xl text-left transition-all hover:translate-x-1 duration-200 flex flex-col gap-1 cursor-pointer group relative overflow-hidden ${
-                          activePreset.id === birthPreset.id
-                            ? "bg-gradient-to-b from-slate-900 to-slate-950 border-orange-500/40 shadow-lg shadow-orange-950/20"
-                            : "bg-orange-950/5 border-orange-950/30 hover:border-orange-500/30"
-                        }`}
-                      >
-                        <div className="flex items-center justify-between">
-                          <span
-                            className={`font-display text-sm font-bold group-hover:text-orange-400 transition-colors flex items-center gap-1.5 ${
-                              activePreset.id === birthPreset.id ? "text-orange-400" : "text-amber-200"
-                            }`}
-                          >
-                            <Sparkles className="w-3.5 h-3.5 text-orange-400 shrink-0" />
-                            {birthPreset.name}
-                          </span>
-                          <span className="text-[10px] font-mono text-orange-400 uppercase">
-                            本命专属
-                          </span>
-                        </div>
-                        <p className="text-[11px] text-slate-400 font-sans leading-relaxed">
-                          {birthPreset.description}
-                        </p>
-                      </button>
-                    )}
+              {activeTab === "overview" && (
+                <div className="space-y-5">
+                  <div>
+                    <h3 className="text-xs font-mono text-slate-500 uppercase tracking-wider mb-2 flex items-center gap-1.5">
+                      <Layers className="w-3.5 h-3.5 text-orange-500" />
+                      三层焰色系统
+                    </h3>
+                    <p className="text-xs text-slate-400 leading-relaxed font-sans">
+                      从“看星盘报告”改为“点亮、偏移、相遇”的火焰工作流。
+                    </p>
+                  </div>
 
-                    {FLAME_PRESETS.map((preset) => (
-                      <button
-                        key={preset.id}
-                        id={`btn-preset-${preset.id}`}
-                        onClick={() => handleSelectPreset(preset)}
-                        className={`w-full p-4 border rounded-2xl text-left transition-all hover:translate-x-1 duration-200 flex flex-col gap-1 cursor-pointer group ${
-                          activePreset.id === preset.id
-                            ? "bg-gradient-to-b from-slate-900 to-slate-950 border-orange-500/40 shadow-lg shadow-orange-950/20"
-                            : "bg-slate-900/20 border-slate-900 hover:border-slate-800"
-                        }`}
-                      >
-                        <div className="flex items-center justify-between">
-                          <span
-                            className={`font-display text-sm font-bold group-hover:text-orange-400 transition-colors ${
-                              activePreset.id === preset.id ? "text-orange-400" : "text-slate-200"
-                            }`}
-                          >
-                            {preset.name}
-                          </span>
-                          <span className="text-[10px] font-mono text-slate-500 uppercase">
-                            {preset.category === "natal"
-                              ? "本命"
-                              : preset.category === "transit"
-                              ? "流日"
-                              : preset.category === "synastry"
-                              ? "关系"
-                              : "幻想"}
-                          </span>
-                        </div>
-                        <p className="text-[11px] text-slate-400 font-sans leading-relaxed">
-                          {preset.description}
-                        </p>
-                      </button>
-                    ))}
+                  <div className="space-y-4">
+                    {FLAME_MODULES.map((module) => {
+                      const presets = presetsForModule(module.id);
+                      return (
+                        <section key={module.id} className="space-y-2">
+                          <div className="flex items-start justify-between gap-3">
+                            <div>
+                              <h4 className="font-display text-sm font-bold text-slate-100">{module.name}</h4>
+                              <p className="text-[11px] text-slate-500 leading-relaxed">{module.job}</p>
+                            </div>
+                            <span className="text-[10px] font-mono text-slate-600">{presets.length} presets</span>
+                          </div>
+
+                          {module.id === "natal" && birthPreset && (
+                            <button
+                              key={birthPreset.id}
+                              id={`btn-preset-${birthPreset.id}`}
+                              onClick={() => handleSelectPreset(birthPreset)}
+                              className={`w-full p-3 border rounded-xl text-left transition-all hover:translate-x-1 duration-200 cursor-pointer ${
+                                activePreset.id === birthPreset.id
+                                  ? "bg-orange-500/10 border-orange-500/40"
+                                  : "bg-orange-950/5 border-orange-950/30 hover:border-orange-500/30"
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="font-semibold text-sm text-amber-200 flex items-center gap-1.5">
+                                  <Sparkles className="w-3.5 h-3.5 text-orange-400 shrink-0" />
+                                  {birthPreset.name}
+                                </span>
+                                <span className="text-[10px] font-mono text-orange-400 uppercase">专属</span>
+                              </div>
+                              <p className="text-[11px] text-slate-400 leading-relaxed mt-1">{birthPreset.description}</p>
+                            </button>
+                          )}
+
+                          <div className="grid grid-cols-1 gap-2">
+                            {presets.map((preset) => (
+                              <button
+                                key={preset.id}
+                                id={`btn-preset-${preset.id}`}
+                                onClick={() => handleSelectPreset(preset)}
+                                className={`w-full p-3 border rounded-xl text-left transition-all hover:translate-x-1 duration-200 cursor-pointer ${
+                                  activePreset.id === preset.id
+                                    ? "bg-slate-900 border-orange-500/40 shadow-lg shadow-orange-950/20"
+                                    : "bg-slate-900/20 border-slate-900 hover:border-slate-800"
+                                }`}
+                              >
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className={`font-semibold text-sm ${activePreset.id === preset.id ? "text-orange-400" : "text-slate-200"}`}>
+                                    {preset.name}
+                                  </span>
+                                  <span className="text-[10px] font-mono text-slate-500 uppercase">
+                                    {CATEGORY_LABELS[preset.category]}
+                                  </span>
+                                </div>
+                                <p className="text-[11px] text-slate-400 leading-relaxed mt-1">{preset.description}</p>
+                              </button>
+                            ))}
+                          </div>
+                        </section>
+                      );
+                    })}
                   </div>
                 </div>
               )}
 
-              {activeTab === "tuning" && (
+              {activeTab === "states" && (
                 <div className="space-y-5">
                   <div>
                     <h3 className="text-xs font-mono text-slate-500 uppercase tracking-wider mb-2 flex items-center gap-1.5">
                       <Sliders className="w-3.5 h-3.5 text-orange-500" />
-                      焰芯参数微调 (Uniform Controllers)
+                      今日状态
                     </h3>
                     <p className="text-xs text-slate-400 leading-relaxed font-sans">
-                      修改 WebGL 片元着色器内声明的全局 uniform 常量，控制数学噪声的大小及物理形态。
+                      六个产品状态直接映射到火焰速度、噪声、偏移、体积和亮度。
                     </p>
                   </div>
 
-                  {/* Sliders Container */}
-                  <div className="space-y-4 bg-slate-900/30 p-4 border border-slate-900 rounded-2xl">
-                    {/* Colors Pickers */}
-                    <div className="grid grid-cols-2 gap-3 pb-3 border-b border-slate-900">
-                      <div>
-                        <label className="block text-[10px] font-mono text-slate-500 uppercase mb-1">
-                          内焰核心颜色 (Inner Core)
-                        </label>
-                        <div className="flex items-center gap-2">
-                          <input
-                            id="slider-color-inner"
-                            type="color"
-                            value={customParams.colorInner}
-                            onChange={(e) => handleParamChange("colorInner", e.target.value)}
-                            className="w-10 h-7 bg-transparent border-0 rounded cursor-pointer"
-                          />
-                          <span className="text-[10px] font-mono text-slate-400">{customParams.colorInner}</span>
+                  <div className="grid grid-cols-2 gap-2">
+                    {FLAME_STATES.map((state) => (
+                      <button
+                        key={state.id}
+                        id={`btn-flame-state-${state.id}`}
+                        type="button"
+                        onClick={() => handleApplyFlameState(state)}
+                        className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                          selectedStateId === state.id
+                            ? "bg-orange-500/10 border-orange-500/40 text-orange-100"
+                            : "bg-slate-900/30 border-slate-900 text-slate-300 hover:border-slate-800"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-display font-bold text-sm">{state.name}</span>
+                          <span className="text-[10px] font-mono text-slate-500">{state.scoreRange}</span>
                         </div>
-                      </div>
-
-                      <div>
-                        <label className="block text-[10px] font-mono text-slate-500 uppercase mb-1">
-                          外围烟焰颜色 (Outer Flame)
-                        </label>
-                        <div className="flex items-center gap-2">
-                          <input
-                            id="slider-color-outer"
-                            type="color"
-                            value={customParams.colorOuter}
-                            onChange={(e) => handleParamChange("colorOuter", e.target.value)}
-                            className="w-10 h-7 bg-transparent border-0 rounded cursor-pointer"
-                          />
-                          <span className="text-[10px] font-mono text-slate-400">{customParams.colorOuter}</span>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Speed Slider */}
-                    <div>
-                      <div className="flex items-center justify-between text-[11px] font-mono mb-1">
-                        <span className="text-slate-400 uppercase">时间流速 u_speed</span>
-                        <span className="text-orange-400 font-bold">{customParams.speed.toFixed(1)}x</span>
-                      </div>
-                      <input
-                        id="slider-speed"
-                        type="range"
-                        min="0.1"
-                        max="3.0"
-                        step="0.1"
-                        value={customParams.speed}
-                        onChange={(e) => handleParamChange("speed", parseFloat(e.target.value))}
-                        className="w-full accent-orange-500 h-1 bg-slate-950 rounded-lg cursor-pointer"
-                      />
-                    </div>
-
-                    {/* Turbulence Slider */}
-                    <div>
-                      <div className="flex items-center justify-between text-[11px] font-mono mb-1">
-                        <span className="text-slate-400 uppercase">湍流噪声 u_turbulence</span>
-                        <span className="text-orange-400 font-bold">{customParams.turbulence.toFixed(1)}</span>
-                      </div>
-                      <input
-                        id="slider-turbulence"
-                        type="range"
-                        min="0.1"
-                        max="3.0"
-                        step="0.1"
-                        value={customParams.turbulence}
-                        onChange={(e) => handleParamChange("turbulence", parseFloat(e.target.value))}
-                        className="w-full accent-orange-500 h-1 bg-slate-950 rounded-lg cursor-pointer"
-                      />
-                    </div>
-
-                    {/* Wind Slider */}
-                    <div>
-                      <div className="flex items-center justify-between text-[11px] font-mono mb-1">
-                        <span className="text-slate-400 uppercase">气流偏斜 u_wind</span>
-                        <span className="text-orange-400 font-bold">
-                          {customParams.wind > 0 ? `右偏 +${customParams.wind.toFixed(1)}` : customParams.wind < 0 ? `左偏 ${customParams.wind.toFixed(1)}` : "垂直静止"}
-                        </span>
-                      </div>
-                      <input
-                        id="slider-wind"
-                        type="range"
-                        min="-1.5"
-                        max="1.5"
-                        step="0.1"
-                        value={customParams.wind}
-                        onChange={(e) => handleParamChange("wind", parseFloat(e.target.value))}
-                        className="w-full accent-orange-500 h-1 bg-slate-950 rounded-lg cursor-pointer"
-                      />
-                    </div>
-
-                    {/* Scale Slider */}
-                    <div>
-                      <div className="flex items-center justify-between text-[11px] font-mono mb-1">
-                        <span className="text-slate-400 uppercase">体积绽放 u_scale</span>
-                        <span className="text-orange-400 font-bold">{customParams.scale.toFixed(1)}</span>
-                      </div>
-                      <input
-                        id="slider-scale"
-                        type="range"
-                        min="0.5"
-                        max="2.5"
-                        step="0.1"
-                        value={customParams.scale}
-                        onChange={(e) => handleParamChange("scale", parseFloat(e.target.value))}
-                        className="w-full accent-orange-500 h-1 bg-slate-950 rounded-lg cursor-pointer"
-                      />
-                    </div>
-
-                    {/* Intensity Slider */}
-                    <div>
-                      <div className="flex items-center justify-between text-[11px] font-mono mb-1">
-                        <span className="text-slate-400 uppercase">能量亮度 u_intensity</span>
-                        <span className="text-orange-400 font-bold">{customParams.intensity.toFixed(1)}</span>
-                      </div>
-                      <input
-                        id="slider-intensity"
-                        type="range"
-                        min="0.5"
-                        max="2.5"
-                        step="0.1"
-                        value={customParams.intensity}
-                        onChange={(e) => handleParamChange("intensity", parseFloat(e.target.value))}
-                        className="w-full accent-orange-500 h-1 bg-slate-950 rounded-lg cursor-pointer"
-                      />
-                    </div>
+                        <p className="text-[11px] leading-relaxed text-slate-400 mt-1">{state.productMeaning}</p>
+                      </button>
+                    ))}
                   </div>
 
-                  {/* Reset config buttons */}
-                  <button
-                    id="btn-param-reset"
-                    onClick={handleResetParams}
-                    className="w-full py-2 border border-slate-900 bg-slate-900/20 text-slate-400 hover:text-slate-200 text-xs font-semibold rounded-xl hover:bg-slate-900/60 transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
-                  >
-                    <RotateCcw className="w-3.5 h-3.5" />
-                    重置当前预设参数
-                  </button>
+                  {selectedStateId && (
+                    <div className="p-3 bg-slate-900/30 border border-slate-900 rounded-xl">
+                      <span className="text-[10px] font-mono text-slate-500 uppercase block mb-1">视觉目标</span>
+                      <p className="text-xs text-slate-300 leading-relaxed">
+                        {FLAME_STATES.find((state) => state.id === selectedStateId)?.visualGoal}
+                      </p>
+                    </div>
+                  )}
+
+                  <div className="space-y-4 bg-slate-900/30 p-4 border border-slate-900 rounded-xl">
+                    {[
+                      ["speed", "燃烧速度", customParams.speed, "0.1", "3.0"],
+                      ["turbulence", "噪声流动", customParams.turbulence, "0.1", "3.0"],
+                      ["wind", "焰色偏移", customParams.wind, "-1.5", "1.5"],
+                      ["scale", "体积绽放", customParams.scale, "0.5", "2.5"],
+                      ["intensity", "能量亮度", customParams.intensity, "0.5", "2.5"],
+                    ].map(([key, label, value, min, max]) => (
+                      <div key={key as string}>
+                        <div className="flex items-center justify-between text-[11px] font-mono mb-1">
+                          <span className="text-slate-400 uppercase">{label as string}</span>
+                          <span className="text-orange-400 font-bold">{(value as number).toFixed(1)}</span>
+                        </div>
+                        <input
+                          id={`slider-${key}`}
+                          type="range"
+                          min={min as string}
+                          max={max as string}
+                          step="0.1"
+                          value={value as number}
+                          onChange={(e) => handleParamChange(key as keyof FlamePreset["parameters"], parseFloat(e.target.value))}
+                          className="w-full accent-orange-500 h-1 bg-slate-950 rounded-lg cursor-pointer"
+                        />
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      id="btn-param-reset"
+                      onClick={handleResetParams}
+                      className="py-2 border border-slate-900 bg-slate-900/20 text-slate-400 hover:text-slate-200 text-xs font-semibold rounded-xl hover:bg-slate-900/60 transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      重置
+                    </button>
+                    <button
+                      id="btn-copy-design-recipe"
+                      onClick={handleCopyDesignRecipe}
+                      className="py-2 border border-orange-500/20 bg-orange-500/10 text-orange-300 hover:text-orange-100 text-xs font-semibold rounded-xl transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      {copiedExport ? <CheckCircle className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                      {copiedExport ? "已复制" : "导出配方"}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {activeTab === "palette" && (
+                <div className="space-y-5">
+                  <div>
+                    <h3 className="text-xs font-mono text-slate-500 uppercase tracking-wider mb-2 flex items-center gap-1.5">
+                      <Palette className="w-3.5 h-3.5 text-orange-500" />
+                      焰色系统
+                    </h3>
+                    <p className="text-xs text-slate-400 leading-relaxed font-sans">
+                      本命主焰、副焰、今日偏移与关系反应用同一套色彩语言维护。
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-2">
+                    {FLAME_PALETTES.map((palette) => (
+                      <button
+                        key={palette.id}
+                        id={`btn-flame-palette-${palette.id}`}
+                        type="button"
+                        onClick={() => handleApplyPalette(palette)}
+                        className="w-full p-3 border rounded-xl text-left transition-all hover:translate-x-1 duration-200 cursor-pointer bg-slate-900/20 border-slate-900 hover:border-slate-800"
+                      >
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="w-5 h-5 rounded-full border border-white/10 shrink-0" style={{ backgroundColor: palette.inner }} />
+                            <span className="w-5 h-5 rounded-full border border-white/10 shrink-0" style={{ backgroundColor: palette.outer }} />
+                            <span className="font-semibold text-sm text-slate-200 truncate">{palette.name}</span>
+                          </div>
+                          <span className="text-[10px] font-mono text-slate-500 shrink-0">{palette.role}</span>
+                        </div>
+                        <p className="text-[11px] text-slate-400 leading-relaxed mt-2">{palette.meaning}</p>
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3 p-4 bg-slate-900/30 border border-slate-900 rounded-xl">
+                    <div>
+                      <label className="block text-[10px] font-mono text-slate-500 uppercase mb-1">
+                        主焰核心
+                      </label>
+                      <div className="flex items-center gap-2">
+                        <input
+                          id="slider-color-inner"
+                          type="color"
+                          value={customParams.colorInner}
+                          onChange={(e) => handleParamChange("colorInner", e.target.value)}
+                          className="w-10 h-7 bg-transparent border-0 rounded cursor-pointer"
+                        />
+                        <span className="text-[10px] font-mono text-slate-400">{customParams.colorInner}</span>
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-[10px] font-mono text-slate-500 uppercase mb-1">
+                        副焰外沿
+                      </label>
+                      <div className="flex items-center gap-2">
+                        <input
+                          id="slider-color-outer"
+                          type="color"
+                          value={customParams.colorOuter}
+                          onChange={(e) => handleParamChange("colorOuter", e.target.value)}
+                          className="w-10 h-7 bg-transparent border-0 rounded cursor-pointer"
+                        />
+                        <span className="text-[10px] font-mono text-slate-400">{customParams.colorOuter}</span>
+                      </div>
+                    </div>
+                  </div>
                 </div>
               )}
 
