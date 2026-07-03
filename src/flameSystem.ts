@@ -10,7 +10,7 @@ export type FlameStateId =
   | "burning"
   | "weak";
 
-export type FlamePaletteRole = "本命主焰" | "本命副焰" | "今日偏移" | "关系反应";
+export type FlamePaletteRole = "本命焰色" | "今日偏移" | "关系反应";
 
 export const ZODIAC_SIGNS = [
   { order: 1, name: "白羊", abbr: "羊", english: "Aries" },
@@ -128,7 +128,7 @@ export const FLAME_MODULES: FlameModule[] = [
     name: "本命焰色",
     headline: "你天生如何燃烧",
     job: "长期人格底色、生命驱动力、表达方式",
-    presetHint: "用于个人页、出生星盘、主焰色展示。",
+    presetHint: "用于个人页、出生星盘、本命焰色展示。",
   },
   {
     id: "transit",
@@ -214,7 +214,7 @@ export const FLAME_PALETTES: FlamePalette[] = [
   {
     id: "zodiac_aries_red",
     name: "赤红焰",
-    role: "本命主焰",
+    role: "本命焰色",
     zodiacSign: "白羊",
     zodiacAbbr: "羊",
     zodiacOrder: 1,
@@ -228,7 +228,7 @@ export const FLAME_PALETTES: FlamePalette[] = [
   {
     id: "zodiac_taurus_gold",
     name: "金阳焰",
-    role: "本命主焰",
+    role: "本命焰色",
     zodiacSign: "金牛",
     zodiacAbbr: "牛",
     zodiacOrder: 2,
@@ -242,7 +242,7 @@ export const FLAME_PALETTES: FlamePalette[] = [
   {
     id: "zodiac_gemini_yellow",
     name: "荧黄焰",
-    role: "本命主焰",
+    role: "本命焰色",
     zodiacSign: "双子",
     zodiacAbbr: "双",
     zodiacOrder: 3,
@@ -256,7 +256,7 @@ export const FLAME_PALETTES: FlamePalette[] = [
   {
     id: "zodiac_cancer_moon",
     name: "月白焰",
-    role: "本命主焰",
+    role: "本命焰色",
     zodiacSign: "巨蟹",
     zodiacAbbr: "蟹",
     zodiacOrder: 4,
@@ -270,7 +270,7 @@ export const FLAME_PALETTES: FlamePalette[] = [
   {
     id: "zodiac_leo_gold",
     name: "金阳焰",
-    role: "本命主焰",
+    role: "本命焰色",
     zodiacSign: "狮子",
     zodiacAbbr: "狮",
     zodiacOrder: 5,
@@ -284,7 +284,7 @@ export const FLAME_PALETTES: FlamePalette[] = [
   {
     id: "zodiac_virgo_yellow",
     name: "荧黄焰",
-    role: "本命主焰",
+    role: "本命焰色",
     zodiacSign: "处女",
     zodiacAbbr: "处",
     zodiacOrder: 6,
@@ -298,7 +298,7 @@ export const FLAME_PALETTES: FlamePalette[] = [
   {
     id: "zodiac_libra_rose",
     name: "玫瑰焰",
-    role: "本命主焰",
+    role: "本命焰色",
     zodiacSign: "天秤",
     zodiacAbbr: "秤",
     zodiacOrder: 7,
@@ -312,7 +312,7 @@ export const FLAME_PALETTES: FlamePalette[] = [
   {
     id: "zodiac_scorpio_purple",
     name: "深紫焰",
-    role: "本命主焰",
+    role: "本命焰色",
     zodiacSign: "天蝎",
     zodiacAbbr: "蝎",
     zodiacOrder: 8,
@@ -326,7 +326,7 @@ export const FLAME_PALETTES: FlamePalette[] = [
   {
     id: "zodiac_sagittarius_indigo",
     name: "靛蓝焰",
-    role: "本命主焰",
+    role: "本命焰色",
     zodiacSign: "射手",
     zodiacAbbr: "射",
     zodiacOrder: 9,
@@ -340,7 +340,7 @@ export const FLAME_PALETTES: FlamePalette[] = [
   {
     id: "zodiac_capricorn_graphite",
     name: "石墨焰",
-    role: "本命主焰",
+    role: "本命焰色",
     zodiacSign: "摩羯",
     zodiacAbbr: "摩",
     zodiacOrder: 10,
@@ -354,7 +354,7 @@ export const FLAME_PALETTES: FlamePalette[] = [
   {
     id: "zodiac_aquarius_electric",
     name: "电蓝焰",
-    role: "本命主焰",
+    role: "本命焰色",
     zodiacSign: "水瓶",
     zodiacAbbr: "瓶",
     zodiacOrder: 11,
@@ -368,7 +368,7 @@ export const FLAME_PALETTES: FlamePalette[] = [
   {
     id: "zodiac_pisces_sea",
     name: "海雾焰",
-    role: "本命主焰",
+    role: "本命焰色",
     zodiacSign: "双鱼",
     zodiacAbbr: "鱼",
     zodiacOrder: 12,

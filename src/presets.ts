@@ -88,9 +88,11 @@ void main() {
         d = 0.01 + abs(length(p.xz) + p.y * 0.3 - 0.5) / 7.0;
         
         vec4 xorCol = sin(z / 3.0 + vec4(7.0, 2.0, 3.0, 0.0)) + 1.1;
-        vec3 col = mix(u_color_outer, u_color_inner, clamp(xorCol.rgb * 0.5, 0.0, 1.0));
+        float colorRamp = clamp(dot(xorCol.rgb, vec3(0.333)) * 0.5, 0.0, 1.0);
+        float glow = 0.65 + dot(xorCol.rgb, vec3(0.333)) * 0.35;
+        vec3 col = mix(u_color_outer, u_color_inner, colorRamp);
         
-        O += vec4(col * xorCol.rgb, xorCol.a) / d;
+        O += vec4(col * glow, xorCol.a) / d;
         z += d;
     }
     
@@ -174,9 +176,11 @@ void main() {
         d = 0.015 + abs(length(p.xz) + p.y * 0.28 - 0.55) / 6.5;
         
         vec4 xorCol = sin(z / 3.5 + vec4(2.0, 5.0, 8.0, 0.0)) + 1.1;
-        vec3 col = mix(u_color_outer, u_color_inner, clamp(xorCol.rgb * 0.5, 0.0, 1.0));
+        float colorRamp = clamp(dot(xorCol.rgb, vec3(0.333)) * 0.5, 0.0, 1.0);
+        float glow = 0.65 + dot(xorCol.rgb, vec3(0.333)) * 0.35;
+        vec3 col = mix(u_color_outer, u_color_inner, colorRamp);
         
-        O += vec4(col * xorCol.rgb, xorCol.a) / d;
+        O += vec4(col * glow, xorCol.a) / d;
         z += d;
     }
     
@@ -267,7 +271,8 @@ void main() {
         vec3 col = mix(u_color_outer, u_color_inner, stripes);
         
         vec4 xorCol = sin(z / 3.0 + vec4(7.0, 2.0, 3.0, 0.0)) + 1.1;
-        O += vec4(col * xorCol.rgb, xorCol.a) / d;
+        float glow = 0.65 + dot(xorCol.rgb, vec3(0.333)) * 0.35;
+        O += vec4(col * glow, xorCol.a) / d;
         z += d;
     }
     
@@ -358,7 +363,8 @@ void main() {
         vec3 col = mix(u_color_outer, u_color_inner, heightMix);
         
         vec4 xorCol = sin(z / 3.0 + vec4(7.0, 2.0, 3.0, 0.0)) + 1.1;
-        O += vec4(col * xorCol.rgb, xorCol.a) / d;
+        float glow = 0.65 + dot(xorCol.rgb, vec3(0.333)) * 0.35;
+        O += vec4(col * glow, xorCol.a) / d;
         z += d;
     }
     
@@ -445,9 +451,11 @@ void main() {
         d = 0.015 + abs(length(p.xz) + p.y * 0.25 - 0.45) / 7.2;
         
         vec4 xorCol = sin(z / 3.0 + vec4(2.0, 8.0, 4.0, 0.0)) + 1.1;
-        vec3 col = mix(u_color_outer, u_color_inner, clamp(xorCol.rgb * 0.5, 0.0, 1.0));
+        float colorRamp = clamp(dot(xorCol.rgb, vec3(0.333)) * 0.5, 0.0, 1.0);
+        float glow = 0.65 + dot(xorCol.rgb, vec3(0.333)) * 0.35;
+        vec3 col = mix(u_color_outer, u_color_inner, colorRamp);
         
-        O += vec4(col * xorCol.rgb, xorCol.a) / d;
+        O += vec4(col * glow, xorCol.a) / d;
         z += d;
     }
     
@@ -540,7 +548,8 @@ void main() {
         col += vec3(0.9, 0.1, 0.6) * boundary * 1.5;
         
         vec4 xorCol = sin(z / 3.0 + vec4(7.0, 2.0, 3.0, 0.0)) + 1.1;
-        O += vec4(col * xorCol.rgb, xorCol.a) / d;
+        float glow = 0.65 + dot(xorCol.rgb, vec3(0.333)) * 0.35;
+        O += vec4(col * glow, xorCol.a) / d;
         
         z += d;
     }

@@ -84,7 +84,7 @@ export const calculateBirthFlame = (name: string, dateStr: string, timeStr: stri
     turbulence: palette.motion.turbulence,
     intensity: palette.motion.intensity,
     keywords: [zodiacName, palette.name, ELEMENT_LABELS[element]],
-    explanation: `${name || "你"}的本命焰色取自${zodiacName}槽位。${birthMoment ? `出生时刻 ${birthMoment} 会继续影响主副焰比例；` : ""}${palette.meaning}${palette.designNotes}`,
+    explanation: `${name || "你"}的本命焰色取自${zodiacName}槽位。${birthMoment ? `出生时刻 ${birthMoment} 会用于确定这团本命焰的状态细节；` : ""}${palette.meaning}${palette.designNotes}`,
   };
 };
 
@@ -104,8 +104,8 @@ export interface ReactionResult {
 
 export interface FlameProfile {
   element: "fire" | "earth" | "air" | "water";
-  primary: string;
-  secondary: string;
+  flameName: string;
+  detail: string;
   innerColor: string;
   outerColor: string;
 }
@@ -113,29 +113,29 @@ export interface FlameProfile {
 const ELEMENT_FLAME_PROFILES: Record<string, FlameProfile> = {
   fire: {
     element: "fire",
-    primary: "赤金主焰",
-    secondary: "白热点火",
+    flameName: "赤金焰",
+    detail: "火象本命焰色",
     innerColor: "#ffe600",
     outerColor: "#ff3300",
   },
   water: {
     element: "water",
-    primary: "雾蓝冷焰",
-    secondary: "幽紫潮汐",
+    flameName: "雾蓝冷焰",
+    detail: "水象本命焰色",
     innerColor: "#8ffbff",
     outerColor: "#2e0854",
   },
   air: {
     element: "air",
-    primary: "极光紫焰",
-    secondary: "青色风羽",
+    flameName: "极光紫焰",
+    detail: "风象本命焰色",
     innerColor: "#e666ff",
     outerColor: "#14ffff",
   },
   earth: {
     element: "earth",
-    primary: "熔岩琥珀",
-    secondary: "古金余烬",
+    flameName: "熔岩琥珀",
+    detail: "土象本命焰色",
     innerColor: "#ffaa00",
     outerColor: "#8b4513",
   },

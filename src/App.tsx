@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { MouseEvent as ReactMouseEvent } from "react";
+import type { FormEvent, MouseEvent as ReactMouseEvent } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import {
   Flame,
@@ -14,22 +14,20 @@ import {
   ChevronRight,
   ChevronLeft,
   Info,
-  Sparkles,
   RotateCcw,
   Copy,
   CheckCircle,
   Palette,
-  Layers,
+  LogOut,
+  UserRound,
   type LucideIcon,
 } from "lucide-react";
 import ShaderCanvas from "./components/ShaderCanvas";
-import Onboarding from "./components/Onboarding";
 import EditorView from "./components/EditorView";
 import ReactionLab from "./components/ReactionLab";
 import { FLAME_PRESETS, FlamePreset } from "./presets";
-import { calculateBirthFlame, AstroResult, ReactionResult } from "./utils/astrology";
+import { ReactionResult } from "./utils/astrology";
 import {
-  FLAME_MODULES,
   FLAME_PALETTES,
   FLAME_REACTIONS,
   FLAME_STATES,
@@ -49,10 +47,16 @@ import {
   updateStateFromParams,
 } from "./flameSystem";
 
+const ACTIVE_USER_ID_KEY = "flame_active_user_id";
+const scopedStorageKey = (key: string) => {
+  const userId = localStorage.getItem(ACTIVE_USER_ID_KEY);
+  return userId ? `${key}:${userId}` : key;
+};
+
 // Helper functions to manage persistence of customized presets
 const getSavedParams = (presetId: string, defaultParams: FlamePreset["parameters"]): FlamePreset["parameters"] => {
   try {
-    const savedDict = localStorage.getItem("flame_custom_params_dict");
+    const savedDict = localStorage.getItem(scopedStorageKey("flame_custom_params_dict"));
     if (savedDict) {
       const dict = JSON.parse(savedDict);
       if (dict[presetId]) {
@@ -67,10 +71,10 @@ const getSavedParams = (presetId: string, defaultParams: FlamePreset["parameters
 
 const saveParams = (presetId: string, params: FlamePreset["parameters"]) => {
   try {
-    const savedDict = localStorage.getItem("flame_custom_params_dict");
+    const savedDict = localStorage.getItem(scopedStorageKey("flame_custom_params_dict"));
     const dict = savedDict ? JSON.parse(savedDict) : {};
     dict[presetId] = params;
-    localStorage.setItem("flame_custom_params_dict", JSON.stringify(dict));
+    localStorage.setItem(scopedStorageKey("flame_custom_params_dict"), JSON.stringify(dict));
   } catch (e) {
     console.error("Failed to save custom params to localStorage:", e);
   }
@@ -78,10 +82,13 @@ const saveParams = (presetId: string, params: FlamePreset["parameters"]) => {
 
 const getSavedShader = (presetId: string, defaultShader: string): string => {
   try {
-    const savedDict = localStorage.getItem("flame_custom_shader_dict");
+    const savedDict = localStorage.getItem(scopedStorageKey("flame_custom_shader_dict"));
     if (savedDict) {
       const dict = JSON.parse(savedDict);
       if (dict[presetId]) {
+        if (typeof dict[presetId] === "string" && dict[presetId].includes("col * xorCol.rgb")) {
+          return defaultShader;
+        }
         return dict[presetId];
       }
     }
@@ -93,10 +100,10 @@ const getSavedShader = (presetId: string, defaultShader: string): string => {
 
 const saveShader = (presetId: string, shaderCode: string) => {
   try {
-    const savedDict = localStorage.getItem("flame_custom_shader_dict");
+    const savedDict = localStorage.getItem(scopedStorageKey("flame_custom_shader_dict"));
     const dict = savedDict ? JSON.parse(savedDict) : {};
     dict[presetId] = shaderCode;
-    localStorage.setItem("flame_custom_shader_dict", JSON.stringify(dict));
+    localStorage.setItem(scopedStorageKey("flame_custom_shader_dict"), JSON.stringify(dict));
   } catch (e) {
     console.error("Failed to save custom shader to localStorage:", e);
   }
@@ -104,17 +111,19 @@ const saveShader = (presetId: string, shaderCode: string) => {
 
 const removeSavedState = (presetId: string) => {
   try {
-    const savedParams = localStorage.getItem("flame_custom_params_dict");
+    const savedParamsKey = scopedStorageKey("flame_custom_params_dict");
+    const savedParams = localStorage.getItem(savedParamsKey);
     if (savedParams) {
       const dict = JSON.parse(savedParams);
       delete dict[presetId];
-      localStorage.setItem("flame_custom_params_dict", JSON.stringify(dict));
+      localStorage.setItem(savedParamsKey, JSON.stringify(dict));
     }
-    const savedShader = localStorage.getItem("flame_custom_shader_dict");
+    const savedShaderKey = scopedStorageKey("flame_custom_shader_dict");
+    const savedShader = localStorage.getItem(savedShaderKey);
     if (savedShader) {
       const dict = JSON.parse(savedShader);
       delete dict[presetId];
-      localStorage.setItem("flame_custom_shader_dict", JSON.stringify(dict));
+      localStorage.setItem(savedShaderKey, JSON.stringify(dict));
     }
   } catch (e) {
     console.error("Failed to reset custom state from localStorage:", e);
@@ -122,20 +131,19 @@ const removeSavedState = (presetId: string) => {
 };
 
 const CATEGORY_LABELS: Record<FlamePreset["category"], string> = {
-  natal: "本命",
-  transit: "每日",
+  natal: "焰色",
+  transit: "状态",
   synastry: "关系",
   fantasy: "探索",
 };
 
-type SidebarTab = "overview" | "states" | "palette" | "editor" | "synastry";
+type SidebarTab = "states" | "palette" | "editor" | "synastry";
 
 const SIDEBAR_TABS: Array<{ id: SidebarTab; label: string; Icon: LucideIcon }> = [
-  { id: "overview", label: "总览", Icon: Layers },
-  { id: "states", label: "状态", Icon: Sliders },
   { id: "palette", label: "焰色", Icon: Palette },
-  { id: "editor", label: "源码", Icon: Info },
+  { id: "states", label: "状态", Icon: Sliders },
   { id: "synastry", label: "合盘", Icon: Heart },
+  { id: "editor", label: "源码", Icon: Info },
 ];
 
 interface ReactionPreview {
@@ -145,6 +153,12 @@ interface ReactionPreview {
   result: ReactionResult;
   startedAt: number;
   durationMs: number;
+}
+
+interface AuthUser {
+  id: string;
+  name: string;
+  email: string;
 }
 
 const makeFlameParams = (
@@ -161,215 +175,168 @@ const makeFlameParams = (
   intensity: motion.intensity ?? 1.15,
 });
 
-export default function App() {
-  // Onboarding state - restore from localStorage if exists
-  const [onboardingCompleted, setOnboardingCompleted] = useState<boolean>(() => {
-    return localStorage.getItem("flame_onboarding_done") === "true";
-  });
-  const [userProfile, setUserProfile] = useState<{
-    name: string;
-    birthDate: string;
-    birthTime: string;
-    birthPlace: string;
-    element: "fire" | "earth" | "air" | "water";
-    flameName: string;
-  } | null>(() => {
-    const saved = localStorage.getItem("flame_user_profile");
-    return saved ? JSON.parse(saved) : null;
-  });
+function FlameSwatch({
+  core,
+  edge,
+  className = "w-5 h-5",
+}: {
+  core: string;
+  edge: string;
+  className?: string;
+}) {
+  return (
+    <span
+      className={`${className} rounded-full border border-white/10 shrink-0 shadow-[0_0_14px_rgba(249,115,22,0.22)]`}
+      style={{
+        background: `radial-gradient(circle at 38% 35%, #ffffff 0%, ${core} 32%, ${edge} 78%)`,
+      }}
+    />
+  );
+}
 
-  // Reconstruct birth custom preset if user profile exists in localStorage
-  const [birthPreset, setBirthPreset] = useState<FlamePreset | null>(() => {
-    const saved = localStorage.getItem("flame_user_profile");
-    if (saved) {
-      try {
-        const profile = JSON.parse(saved);
-        const result = calculateBirthFlame(profile.name, profile.birthDate, profile.birthTime);
-        return {
-          id: "birth_custom",
-          name: `本命之焰 · ${profile.flameName.split(" · ")[1] || "定制"}`,
-          nameEn: `Birth Custom`,
-          category: "natal",
-          description: result.flameDesc,
-          parameters: {
-            speed: result.speed,
-            turbulence: result.turbulence,
-            colorInner: result.innerColor,
-            colorOuter: result.outerColor,
-            wind: 0.0,
-            scale: 1.1,
-            intensity: result.intensity,
-          },
-          shaderCode: FLAME_PRESETS[0].shaderCode,
-        };
-      } catch (e) {
-        console.error("Error reconstructing birth preset:", e);
-      }
+function AuthScreen({ onAuthenticated }: { onAuthenticated: (user: AuthUser) => void }) {
+  const [mode, setMode] = useState<"login" | "register">("login");
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    setError(null);
+    setIsSubmitting(true);
+
+    try {
+      const response = await fetch(`/api/auth/${mode}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(mode === "register" ? { name, email, password } : { email, password }),
+      });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error || "认证失败");
+      onAuthenticated(payload.user);
+    } catch (error: any) {
+      setError(error.message || "认证失败");
+    } finally {
+      setIsSubmitting(false);
     }
-    return null;
-  });
+  };
+
+  return (
+    <div className="w-screen h-screen bg-slate-950 text-slate-100 flex items-center justify-center px-6">
+      <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_35%,rgba(249,115,22,0.18)_0%,transparent_42%),radial-gradient(circle_at_58%_64%,rgba(14,165,233,0.12)_0%,transparent_38%)]" />
+      <div className="relative w-full max-w-md border border-slate-800 bg-slate-950/85 backdrop-blur-xl rounded-2xl p-7 shadow-2xl">
+        <div className="flex items-center gap-3 mb-7">
+          <div className="w-10 h-10 rounded-xl bg-orange-500/15 border border-orange-500/30 flex items-center justify-center">
+            <Flame className="w-5 h-5 text-orange-300" />
+          </div>
+          <div>
+            <h1 className="font-display text-xl font-bold">人生焰火设计台</h1>
+            <p className="text-xs font-mono text-slate-500 uppercase tracking-wider">Personal Design Workspace</p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-1 bg-slate-900/60 border border-slate-800 rounded-xl p-1 mb-6">
+          {(["login", "register"] as const).map((item) => (
+            <button
+              key={item}
+              type="button"
+              onClick={() => {
+                setMode(item);
+                setError(null);
+              }}
+              className={`py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                mode === item ? "bg-orange-500/15 text-orange-200" : "text-slate-500 hover:text-slate-300"
+              }`}
+            >
+              {item === "login" ? "登录" : "注册"}
+            </button>
+          ))}
+        </div>
+
+        <form onSubmit={submit} className="space-y-4">
+          {mode === "register" && (
+            <label className="block">
+              <span className="text-[10px] font-mono text-slate-500 uppercase block mb-1">名字</span>
+              <input
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+                className="w-full py-3 px-3 bg-slate-900 border border-slate-800 rounded-xl text-sm text-slate-100 focus:outline-none focus:border-orange-500"
+                placeholder="设计师名字"
+              />
+            </label>
+          )}
+          <label className="block">
+            <span className="text-[10px] font-mono text-slate-500 uppercase block mb-1">邮箱</span>
+            <input
+              type="email"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              className="w-full py-3 px-3 bg-slate-900 border border-slate-800 rounded-xl text-sm text-slate-100 focus:outline-none focus:border-orange-500"
+              placeholder="designer@example.com"
+            />
+          </label>
+          <label className="block">
+            <span className="text-[10px] font-mono text-slate-500 uppercase block mb-1">密码</span>
+            <input
+              type="password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              className="w-full py-3 px-3 bg-slate-900 border border-slate-800 rounded-xl text-sm text-slate-100 focus:outline-none focus:border-orange-500"
+              placeholder="至少 8 位"
+            />
+          </label>
+
+          {error && (
+            <p className="text-xs text-rose-300 leading-relaxed bg-rose-500/10 border border-rose-500/20 rounded-xl px-3 py-2">
+              {error}
+            </p>
+          )}
+
+          <button
+            type="submit"
+            disabled={isSubmitting}
+            className="w-full py-3 rounded-xl bg-orange-500 text-slate-950 font-semibold text-sm hover:bg-orange-400 disabled:opacity-60 disabled:cursor-not-allowed transition-colors cursor-pointer"
+          >
+            {isSubmitting ? "处理中..." : mode === "login" ? "进入工作台" : "创建个人工作台"}
+          </button>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+export default function App() {
+  const [authUser, setAuthUser] = useState<AuthUser | null>(null);
+  const [authStatus, setAuthStatus] = useState<"loading" | "authenticated" | "anonymous">("loading");
+
+  const getInitialPreset = () => {
+    const savedPresetId = localStorage.getItem(scopedStorageKey("flame_active_preset_id"));
+    if (savedPresetId) {
+      const found = FLAME_PRESETS.find((preset) => preset.id === savedPresetId);
+      if (found) return found;
+    }
+    return FLAME_PRESETS[0];
+  };
 
   // Shader configuration states
-  const [activePreset, setActivePreset] = useState<FlamePreset>(() => {
-    const savedPresetId = localStorage.getItem("flame_active_preset_id");
-    if (savedPresetId) {
-      if (savedPresetId === "birth_custom") {
-        const saved = localStorage.getItem("flame_user_profile");
-        if (saved) {
-          try {
-            const profile = JSON.parse(saved);
-            const result = calculateBirthFlame(profile.name, profile.birthDate, profile.birthTime);
-            return {
-              id: "birth_custom",
-              name: `本命之焰 · ${profile.flameName.split(" · ")[1] || "定制"}`,
-              nameEn: `Birth Custom`,
-              category: "natal",
-              description: result.flameDesc,
-              parameters: {
-                speed: result.speed,
-                turbulence: result.turbulence,
-                colorInner: result.innerColor,
-                colorOuter: result.outerColor,
-                wind: 0.0,
-                scale: 1.1,
-                intensity: result.intensity,
-              },
-              shaderCode: FLAME_PRESETS[0].shaderCode,
-            };
-          } catch (e) {
-            console.error("Error reconstructing active birth preset:", e);
-          }
-        }
-      } else {
-        const found = FLAME_PRESETS.find((p) => p.id === savedPresetId);
-        if (found) return found;
-      }
-    }
-    
-    // Default fallback: load birth custom if onboarding completed, else first preset
-    const saved = localStorage.getItem("flame_user_profile");
-    if (saved) {
-      try {
-        const profile = JSON.parse(saved);
-        const result = calculateBirthFlame(profile.name, profile.birthDate, profile.birthTime);
-        return {
-          id: "birth_custom",
-          name: `本命之焰 · ${profile.flameName.split(" · ")[1] || "定制"}`,
-          nameEn: `Birth Custom`,
-          category: "natal",
-          description: result.flameDesc,
-          parameters: {
-            speed: result.speed,
-            turbulence: result.turbulence,
-            colorInner: result.innerColor,
-            colorOuter: result.outerColor,
-            wind: 0.0,
-            scale: 1.1,
-            intensity: result.intensity,
-          },
-          shaderCode: FLAME_PRESETS[0].shaderCode,
-        };
-      } catch (e) {}
-    }
-    return FLAME_PRESETS[0]; // Default: Natal Red-Gold
-  });
+  const [activePreset, setActivePreset] = useState<FlamePreset>(() => getInitialPreset());
 
   const [customParams, setCustomParams] = useState<FlamePreset["parameters"]>(() => {
-    const initialPreset = (() => {
-      const savedPresetId = localStorage.getItem("flame_active_preset_id");
-      if (savedPresetId) {
-        if (savedPresetId === "birth_custom") {
-          const saved = localStorage.getItem("flame_user_profile");
-          if (saved) {
-            try {
-              const profile = JSON.parse(saved);
-              const result = calculateBirthFlame(profile.name, profile.birthDate, profile.birthTime);
-              return {
-                id: "birth_custom",
-                parameters: {
-                  speed: result.speed,
-                  turbulence: result.turbulence,
-                  colorInner: result.innerColor,
-                  colorOuter: result.outerColor,
-                  wind: 0.0,
-                  scale: 1.1,
-                  intensity: result.intensity,
-                },
-              };
-            } catch (e) {}
-          }
-        } else {
-          const found = FLAME_PRESETS.find((p) => p.id === savedPresetId);
-          if (found) return found;
-        }
-      }
-      
-      const saved = localStorage.getItem("flame_user_profile");
-      if (saved) {
-        try {
-          const profile = JSON.parse(saved);
-          const result = calculateBirthFlame(profile.name, profile.birthDate, profile.birthTime);
-          return {
-            id: "birth_custom",
-            parameters: {
-              speed: result.speed,
-              turbulence: result.turbulence,
-              colorInner: result.innerColor,
-              colorOuter: result.outerColor,
-              wind: 0.0,
-              scale: 1.1,
-              intensity: result.intensity,
-            },
-          };
-        } catch (e) {}
-      }
-      return FLAME_PRESETS[0];
-    })();
-
+    const initialPreset = getInitialPreset();
     return getSavedParams(initialPreset.id, initialPreset.parameters);
   });
 
   const [currentShaderCode, setCurrentShaderCode] = useState<string>(() => {
-    const initialPreset = (() => {
-      const savedPresetId = localStorage.getItem("flame_active_preset_id");
-      if (savedPresetId) {
-        if (savedPresetId === "birth_custom") {
-          const saved = localStorage.getItem("flame_user_profile");
-          if (saved) {
-            try {
-              const profile = JSON.parse(saved);
-              return {
-                id: "birth_custom",
-                shaderCode: FLAME_PRESETS[0].shaderCode,
-              };
-            } catch (e) {}
-          }
-        } else {
-          const found = FLAME_PRESETS.find((p) => p.id === savedPresetId);
-          if (found) return found;
-        }
-      }
-      
-      const saved = localStorage.getItem("flame_user_profile");
-      if (saved) {
-        try {
-          const profile = JSON.parse(saved);
-          return {
-            id: "birth_custom",
-            shaderCode: FLAME_PRESETS[0].shaderCode,
-          };
-        } catch (e) {}
-      }
-      return FLAME_PRESETS[0];
-    })();
-
+    const initialPreset = getInitialPreset();
     return getSavedShader(initialPreset.id, initialPreset.shaderCode);
   });
 
   // UI state
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [sidebarWidth, setSidebarWidth] = useState(420);
-  const [activeTab, setActiveTab] = useState<SidebarTab>("overview");
+  const [activeTab, setActiveTab] = useState<SidebarTab>("palette");
   const [selectedStateId, setSelectedStateId] = useState<FlameStateId | null>(null);
   const [selectedPaletteId, setSelectedPaletteId] = useState<string | null>(null);
   const [selectedReactionId, setSelectedReactionId] = useState<FlameReaction["id"] | null>(null);
@@ -386,14 +353,69 @@ export default function App() {
   const [paletteSaveNotice, setPaletteSaveNotice] = useState(false);
   const saveTimerRef = useRef<number | null>(null);
 
+  const restoreClientWorkspace = (user: AuthUser) => {
+    localStorage.setItem(ACTIVE_USER_ID_KEY, user.id);
+    const restoredPreset = getInitialPreset();
+    setActivePreset(restoredPreset);
+    setCustomParams(getSavedParams(restoredPreset.id, restoredPreset.parameters));
+    setCurrentShaderCode(getSavedShader(restoredPreset.id, restoredPreset.shaderCode));
+    setSelectedStateId(null);
+    setSelectedPaletteId(null);
+    setSelectedReactionId(null);
+    setReactionPreview(null);
+    setActiveTab("palette");
+  };
+
+  const handleAuthenticated = (user: AuthUser) => {
+    setAuthUser(user);
+    setAuthStatus("authenticated");
+    restoreClientWorkspace(user);
+  };
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const loadCurrentUser = async () => {
+      try {
+        const response = await fetch("/api/auth/me");
+        const payload = await response.json();
+        if (cancelled) return;
+        if (payload.user) {
+          handleAuthenticated(payload.user);
+        } else {
+          setAuthStatus("anonymous");
+          setSaveStatus("idle");
+        }
+      } catch (error) {
+        if (cancelled) return;
+        console.error("Failed to load current user:", error);
+        setAuthStatus("anonymous");
+        setSaveStatus("idle");
+      }
+    };
+
+    loadCurrentUser();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   useEffect(() => {
     let cancelled = false;
 
     const loadDesignAssets = async () => {
+      if (!authUser) return;
+
       try {
         const response = await fetch("/api/flame-design");
-        if (!response.ok) throw new Error("无法读取设计资产文件");
         const payload = await response.json();
+        if (response.status === 401) {
+          setAuthUser(null);
+          setAuthStatus("anonymous");
+          throw new Error(payload.error || "请先登录。");
+        }
+        if (!response.ok) throw new Error(payload.error || "无法读取设计资产文件");
         if (cancelled) return;
         setDesignSystem(payload.design || DEFAULT_FLAME_DESIGN_SYSTEM);
         setDesignFiles(payload.files || null);
@@ -412,7 +434,7 @@ export default function App() {
       cancelled = true;
       if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
     };
-  }, []);
+  }, [authUser?.id]);
 
   const persistDesignSystem = (nextDesign: FlameDesignSystem) => {
     if (saveTimerRef.current) {
@@ -429,6 +451,11 @@ export default function App() {
           body: JSON.stringify({ design: nextDesign }),
         });
         const payload = await response.json();
+        if (response.status === 401) {
+          setAuthUser(null);
+          setAuthStatus("anonymous");
+          throw new Error(payload.error || "请先登录。");
+        }
         if (!response.ok) throw new Error(payload.error || "保存设计资产失败");
         setDesignSystem(payload.design || nextDesign);
         setDesignFiles(payload.files || null);
@@ -462,6 +489,11 @@ export default function App() {
       body: JSON.stringify({ design: nextDesign }),
     });
     const payload = await response.json();
+    if (response.status === 401) {
+      setAuthUser(null);
+      setAuthStatus("anonymous");
+      throw new Error(payload.error || "请先登录。");
+    }
     if (!response.ok) throw new Error(payload.error || "保存设计资产失败");
     setDesignSystem(payload.design || nextDesign);
     setDesignFiles(payload.files || null);
@@ -501,7 +533,7 @@ export default function App() {
   // Sync parameters when switching presets
   const handleSelectPreset = (preset: FlamePreset) => {
     setActivePreset(preset);
-    localStorage.setItem("flame_active_preset_id", preset.id);
+    localStorage.setItem(scopedStorageKey("flame_active_preset_id"), preset.id);
     const savedParams = getSavedParams(preset.id, preset.parameters);
     setCustomParams(savedParams);
     const savedCode = getSavedShader(preset.id, preset.shaderCode);
@@ -511,63 +543,6 @@ export default function App() {
     setSelectedPaletteId(null);
     setSelectedReactionId(null);
     setReactionPreview(null);
-  };
-
-  // Onboarding complete handler
-  const handleOnboardingComplete = (result: AstroResult & { name: string; birthDate: string; birthTime: string; birthPlace: string }) => {
-    const profile = {
-      name: result.name,
-      birthDate: result.birthDate,
-      birthTime: result.birthTime,
-      birthPlace: result.birthPlace,
-      element: result.element,
-      flameName: result.flameName,
-    };
-    setUserProfile(profile);
-    localStorage.setItem("flame_user_profile", JSON.stringify(profile));
-    localStorage.setItem("flame_onboarding_done", "true");
-    setOnboardingCompleted(true);
-
-    // Build custom preset matching their elements
-    const customBirthPreset: FlamePreset = {
-      id: "birth_custom",
-      name: `本命之焰 · ${result.flameName.split(" · ")[1] || "定制"}`,
-      nameEn: `Birth Custom`,
-      category: "natal",
-      description: result.flameDesc,
-      parameters: {
-        speed: result.speed,
-        turbulence: result.turbulence,
-        colorInner: result.innerColor,
-        colorOuter: result.outerColor,
-        wind: 0.0,
-        scale: 1.1,
-        intensity: result.intensity,
-      },
-      shaderCode: FLAME_PRESETS[0].shaderCode, // Use the standard volumetric FBM fire
-    };
-
-    setBirthPreset(customBirthPreset);
-    handleSelectPreset(customBirthPreset);
-  };
-
-  const handleSkipOnboarding = () => {
-    localStorage.setItem("flame_onboarding_done", "true");
-    setOnboardingCompleted(true);
-  };
-
-  const handleResetOnboarding = () => {
-    localStorage.removeItem("flame_onboarding_done");
-    localStorage.removeItem("flame_user_profile");
-    localStorage.removeItem("flame_active_preset_id");
-    localStorage.removeItem("flame_custom_params_dict");
-    localStorage.removeItem("flame_custom_shader_dict");
-    setUserProfile(null);
-    setBirthPreset(null);
-    setOnboardingCompleted(false);
-    
-    // Reset to default first preset
-    handleSelectPreset(FLAME_PRESETS[0]);
   };
 
   // Adjust singular parameter
@@ -630,11 +605,11 @@ export default function App() {
     
     // Clean from localStorage
     try {
-      const savedDict = localStorage.getItem("flame_custom_params_dict");
+      const savedDict = localStorage.getItem(scopedStorageKey("flame_custom_params_dict"));
       if (savedDict) {
         const dict = JSON.parse(savedDict);
         delete dict[activePreset.id];
-        localStorage.setItem("flame_custom_params_dict", JSON.stringify(dict));
+        localStorage.setItem(scopedStorageKey("flame_custom_params_dict"), JSON.stringify(dict));
       }
     } catch (e) {
       console.error(e);
@@ -667,7 +642,7 @@ export default function App() {
     const customPalette: FlamePalette = {
       id,
       name: "自定义焰色",
-      role: "本命主焰",
+      role: "本命焰色",
       inner: customParams.colorInner,
       outer: customParams.colorOuter,
       colors: {
@@ -786,7 +761,7 @@ export default function App() {
     const updated = applyFlameReaction(reaction);
     const synastryPreset = FLAME_PRESETS.find((p) => p.id === "synastry_resonance") || FLAME_PRESETS[0];
     setActivePreset(synastryPreset);
-    localStorage.setItem("flame_active_preset_id", synastryPreset.id);
+    localStorage.setItem(scopedStorageKey("flame_active_preset_id"), synastryPreset.id);
     setCustomParams(updated);
     setCurrentShaderCode(synastryPreset.shaderCode);
     saveParams(synastryPreset.id, updated);
@@ -806,15 +781,15 @@ export default function App() {
         outerColor: reaction.colors.edge,
         userFlame: {
           element: "fire",
-          primary: "你的本命焰",
-          secondary: "设计预览源焰",
+          flameName: "你的本命焰",
+          detail: "设计预览源焰",
           innerColor: "#ffe600",
           outerColor: "#ff3300",
         },
         partnerFlame: {
           element: "water",
-          primary: "对方本命焰",
-          secondary: reaction.inputHint,
+          flameName: "对方本命焰",
+          detail: reaction.inputHint,
           innerColor: reaction.colors.body,
           outerColor: reaction.colors.edge,
         },
@@ -891,7 +866,7 @@ export default function App() {
       const synastryPreset = FLAME_PRESETS.find((p) => p.id === "synastry_resonance") || FLAME_PRESETS[0];
       const designedParams = applyFlameReaction(designedReaction);
       setActivePreset(synastryPreset);
-      localStorage.setItem("flame_active_preset_id", synastryPreset.id);
+      localStorage.setItem(scopedStorageKey("flame_active_preset_id"), synastryPreset.id);
       setCustomParams(designedParams);
       setCurrentShaderCode(synastryPreset.shaderCode);
       saveParams(synastryPreset.id, designedParams);
@@ -940,7 +915,7 @@ export default function App() {
     };
 
     setActivePreset(dynamicSynastryPreset);
-    localStorage.setItem("flame_active_preset_id", "synastry_resonance");
+    localStorage.setItem(scopedStorageKey("flame_active_preset_id"), "synastry_resonance");
     setCustomParams(synastryParams);
     setCurrentShaderCode(synastryPreset.shaderCode);
     setSelectedStateId(null);
@@ -955,8 +930,6 @@ export default function App() {
     setReactionProgress(0);
   };
 
-  const activeModule = FLAME_MODULES.find((module) => module.id === activePreset.category) || FLAME_MODULES[0];
-  const presetsForModule = (category: FlamePreset["category"]) => FLAME_PRESETS.filter((preset) => preset.category === category);
   const flameStates = designSystem.states.length ? designSystem.states : FLAME_STATES;
   const flamePalettes = designSystem.palettes.length ? designSystem.palettes : FLAME_PALETTES;
   const flameReactions = designSystem.reactions.length ? designSystem.reactions : FLAME_REACTIONS;
@@ -991,13 +964,43 @@ export default function App() {
     setIsPaused(false);
   };
 
+  const handleLogout = async () => {
+    try {
+      await fetch("/api/auth/logout", { method: "POST" });
+    } catch (error) {
+      console.error("Failed to log out:", error);
+    }
+
+    localStorage.removeItem(ACTIVE_USER_ID_KEY);
+    setAuthUser(null);
+    setAuthStatus("anonymous");
+    setDesignSystem(DEFAULT_FLAME_DESIGN_SYSTEM);
+    setDesignFiles(null);
+    setSaveStatus("idle");
+    setSaveError(null);
+    setSelectedStateId(null);
+    setSelectedPaletteId(null);
+    setSelectedReactionId(null);
+    setReactionPreview(null);
+  };
+
+  if (authStatus === "loading") {
+    return (
+      <div className="w-screen h-screen bg-slate-950 text-slate-300 flex items-center justify-center">
+        <div className="flex items-center gap-3 text-xs font-mono uppercase tracking-wider text-slate-500">
+          <Flame className="w-5 h-5 text-orange-400 animate-pulse" />
+          正在读取登录状态
+        </div>
+      </div>
+    );
+  }
+
+  if (!authUser) {
+    return <AuthScreen onAuthenticated={handleAuthenticated} />;
+  }
+
   return (
     <div className="w-screen h-screen flex overflow-hidden bg-slate-950 font-sans text-slate-200 select-none relative">
-      {/* Onboarding Layer */}
-      {!onboardingCompleted && (
-        <Onboarding onComplete={handleOnboardingComplete} onSkip={handleSkipOnboarding} />
-      )}
-
       {/* Main WebGL canvas workspace */}
       <div className="flex-1 h-full relative flex flex-col min-w-0">
         {reactionPreview ? (
@@ -1073,11 +1076,6 @@ export default function App() {
             <div>
               <h1 className="font-display text-sm font-bold tracking-tight text-slate-100 flex items-center gap-1.5">
                 人生焰火设计台
-                {userProfile && (
-                  <span className="text-[10px] font-mono font-medium px-2 py-0.5 bg-orange-500/10 text-orange-400 rounded-full">
-                    {userProfile.name} 的本命
-                  </span>
-                )}
               </h1>
               <p className="text-[9px] font-mono text-slate-400 uppercase tracking-wider">
                 Life Flame Shader System · WebGL Live Preview
@@ -1086,6 +1084,19 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-2 pointer-events-auto">
+            <div className="px-3 py-1.5 bg-slate-950/50 backdrop-blur-md border border-slate-900 rounded-xl flex items-center gap-2 text-[10px] font-mono text-slate-400">
+              <UserRound className="w-3.5 h-3.5 text-orange-300" />
+              <span className="max-w-32 truncate">{authUser.name}</span>
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="w-6 h-6 rounded-md bg-slate-900 border border-slate-800 text-slate-500 hover:text-slate-100 flex items-center justify-center cursor-pointer"
+                title="退出登录"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
             {/* Show compiler alert overlay on canvas */}
             {compileError && (
               <div className="px-3 py-1.5 bg-rose-950/80 backdrop-blur-md border border-rose-500/30 text-rose-300 text-[10px] font-mono rounded-xl flex items-center gap-1.5 shadow-lg shadow-rose-950/50">
@@ -1135,10 +1146,6 @@ export default function App() {
               </button>
             </>
           )}
-          <span className="text-slate-600">|</span>
-          <span className="hover:text-orange-400 cursor-pointer transition-colors" onClick={handleResetOnboarding}>
-            重新测试本命
-          </span>
         </div>
       </div>
 
@@ -1183,23 +1190,26 @@ export default function App() {
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <h2 className="font-display text-lg font-bold tracking-tight text-slate-100">
-                    {activeModule.name}
+                    设计资产工作台
                   </h2>
                   <p className="text-xs text-slate-400 leading-relaxed mt-1 font-sans">
-                    {activeModule.headline}
+                    调整焰色、状态和合盘反应，保存为设计师个人资产。
                   </p>
                 </div>
                 <span className="shrink-0 px-2 py-1 rounded-md bg-slate-900 text-[10px] font-mono text-orange-300 border border-slate-800">
-                  {CATEGORY_LABELS[activePreset.category]}
+                  Design
                 </span>
               </div>
               <div className="mt-4 p-3 bg-slate-900/30 border border-slate-900 rounded-xl">
-                <p className="text-[10px] font-mono text-slate-500 uppercase mb-1">当前画布</p>
-                <p className="text-sm font-semibold text-slate-100">{activePreset.name}</p>
-                <p className="text-[11px] text-slate-400 leading-relaxed mt-1">{activePreset.description}</p>
+                <p className="text-[10px] font-mono text-slate-500 uppercase mb-1">预览画布</p>
+                <p className="text-sm font-semibold text-slate-100">
+                  {reactionPreview ? "合盘反应过程预览" : "基础火焰 Shader 预览"}
+                </p>
+                <p className="text-[11px] text-slate-400 leading-relaxed mt-1">
+                  用来即时观察当前焰色、状态和反应参数，不代表某个真实用户的测试结果。
+                </p>
                 <div className="flex items-center gap-2 mt-3">
-                  <span className="w-5 h-5 rounded-full border border-white/10" style={{ backgroundColor: customParams.colorInner }} />
-                  <span className="w-5 h-5 rounded-full border border-white/10" style={{ backgroundColor: customParams.colorOuter }} />
+                  <FlameSwatch core={customParams.colorInner} edge={customParams.colorOuter} />
                   <span className="text-[10px] font-mono text-slate-500">
                     {selectedStateId ? flameStates.find((state) => state.id === selectedStateId)?.name : "自定义状态"}
                   </span>
@@ -1232,7 +1242,7 @@ export default function App() {
             </div>
 
             {/* Tab navigation headers */}
-            <div className="px-4 py-2 border-b border-slate-900/60 bg-slate-950 grid grid-cols-5 gap-1">
+            <div className="px-4 py-2 border-b border-slate-900/60 bg-slate-950 grid grid-cols-4 gap-1">
               {SIDEBAR_TABS.map(({ id, label, Icon }) => (
                 <button
                   key={id}
@@ -1250,84 +1260,6 @@ export default function App() {
 
             {/* Scrollable tab workspace */}
             <div className="flex-1 overflow-y-auto p-6 space-y-6">
-              {activeTab === "overview" && (
-                <div className="space-y-5">
-                  <div>
-                    <h3 className="text-xs font-mono text-slate-500 uppercase tracking-wider mb-2 flex items-center gap-1.5">
-                      <Layers className="w-3.5 h-3.5 text-orange-500" />
-                      三层焰色系统
-                    </h3>
-                    <p className="text-xs text-slate-400 leading-relaxed font-sans">
-                      从“看星盘报告”改为“点亮、偏移、相遇”的火焰工作流。
-                    </p>
-                  </div>
-
-                  <div className="space-y-4">
-                    {FLAME_MODULES.map((module) => {
-                      const presets = presetsForModule(module.id);
-                      return (
-                        <section key={module.id} className="space-y-2">
-                          <div className="flex items-start justify-between gap-3">
-                            <div>
-                              <h4 className="font-display text-sm font-bold text-slate-100">{module.name}</h4>
-                              <p className="text-[11px] text-slate-500 leading-relaxed">{module.job}</p>
-                            </div>
-                            <span className="text-[10px] font-mono text-slate-600">{presets.length} presets</span>
-                          </div>
-
-                          {module.id === "natal" && birthPreset && (
-                            <button
-                              key={birthPreset.id}
-                              id={`btn-preset-${birthPreset.id}`}
-                              onClick={() => handleSelectPreset(birthPreset)}
-                              className={`w-full p-3 border rounded-xl text-left transition-all hover:translate-x-1 duration-200 cursor-pointer ${
-                                activePreset.id === birthPreset.id
-                                  ? "bg-orange-500/10 border-orange-500/40"
-                                  : "bg-orange-950/5 border-orange-950/30 hover:border-orange-500/30"
-                              }`}
-                            >
-                              <div className="flex items-center justify-between gap-2">
-                                <span className="font-semibold text-sm text-amber-200 flex items-center gap-1.5">
-                                  <Sparkles className="w-3.5 h-3.5 text-orange-400 shrink-0" />
-                                  {birthPreset.name}
-                                </span>
-                                <span className="text-[10px] font-mono text-orange-400 uppercase">专属</span>
-                              </div>
-                              <p className="text-[11px] text-slate-400 leading-relaxed mt-1">{birthPreset.description}</p>
-                            </button>
-                          )}
-
-                          <div className="grid grid-cols-1 gap-2">
-                            {presets.map((preset) => (
-                              <button
-                                key={preset.id}
-                                id={`btn-preset-${preset.id}`}
-                                onClick={() => handleSelectPreset(preset)}
-                                className={`w-full p-3 border rounded-xl text-left transition-all hover:translate-x-1 duration-200 cursor-pointer ${
-                                  activePreset.id === preset.id
-                                    ? "bg-slate-900 border-orange-500/40 shadow-lg shadow-orange-950/20"
-                                    : "bg-slate-900/20 border-slate-900 hover:border-slate-800"
-                                }`}
-                              >
-                                <div className="flex items-center justify-between gap-2">
-                                  <span className={`font-semibold text-sm ${activePreset.id === preset.id ? "text-orange-400" : "text-slate-200"}`}>
-                                    {preset.name}
-                                  </span>
-                                  <span className="text-[10px] font-mono text-slate-500 uppercase">
-                                    {CATEGORY_LABELS[preset.category]}
-                                  </span>
-                                </div>
-                                <p className="text-[11px] text-slate-400 leading-relaxed mt-1">{preset.description}</p>
-                              </button>
-                            ))}
-                          </div>
-                        </section>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
               {activeTab === "states" && (
                 <div className="space-y-5">
                   <div>
@@ -1526,12 +1458,11 @@ export default function App() {
                               焰色类型
                             </span>
                             <select
-                              value={selectedPalette?.role || "本命主焰"}
+                              value={selectedPalette?.role || "本命焰色"}
                               onChange={(event) => handlePaletteMetaChange("role", event.target.value)}
                               className="w-full py-2 px-3 bg-slate-950 border border-slate-850 rounded-lg text-slate-200 text-xs focus:outline-none focus:border-orange-500 transition-colors"
                             >
-                              <option value="本命主焰">本命主焰</option>
-                              <option value="本命副焰">本命副焰</option>
+                              <option value="本命焰色">本命焰色</option>
                               <option value="今日偏移">今日偏移</option>
                               <option value="关系反应">关系反应</option>
                             </select>
@@ -1553,7 +1484,7 @@ export default function App() {
                       <div className="grid grid-cols-2 gap-3">
                         <div>
                           <label className="block text-[10px] font-mono text-slate-500 uppercase mb-1">
-                            主焰核心
+                            色阶亮部
                           </label>
                           <div className="flex items-center gap-2">
                             <input
@@ -1569,7 +1500,7 @@ export default function App() {
 
                         <div>
                           <label className="block text-[10px] font-mono text-slate-500 uppercase mb-1">
-                            副焰外沿
+                            色阶边缘
                           </label>
                           <div className="flex items-center gap-2">
                             <input
@@ -1645,8 +1576,7 @@ export default function App() {
                         >
                           <div className="flex items-center justify-between gap-3">
                             <div className="flex items-center gap-2 min-w-0">
-                              <span className="w-5 h-5 rounded-full border border-white/10 shrink-0" style={{ backgroundColor: palette.inner }} />
-                              <span className="w-5 h-5 rounded-full border border-white/10 shrink-0" style={{ backgroundColor: palette.outer }} />
+                              <FlameSwatch core={palette.inner} edge={palette.outer} />
                               <span className="font-semibold text-sm text-slate-200 truncate">{palette.name}</span>
                             </div>
                             <span className="text-[10px] font-mono text-slate-500 shrink-0">
@@ -1701,8 +1631,7 @@ export default function App() {
                         >
                           <div className="flex items-center justify-between gap-3">
                             <div className="flex items-center gap-2 min-w-0">
-                              <span className="w-5 h-5 rounded-full border border-white/10 shrink-0" style={{ backgroundColor: reaction.colors.core }} />
-                              <span className="w-5 h-5 rounded-full border border-white/10 shrink-0" style={{ backgroundColor: reaction.colors.edge }} />
+                              <FlameSwatch core={reaction.colors.core} edge={reaction.colors.edge} />
                               <span className="font-semibold text-sm text-slate-200 truncate">{reaction.name} · {reaction.resultName}</span>
                             </div>
                             <span className="text-[10px] font-mono text-slate-500 shrink-0">{reaction.scoreRange}</span>
@@ -1794,8 +1723,8 @@ export default function App() {
 
                   <div className="border-t border-slate-900 pt-5">
                     <ReactionLab
-                      userElement={userProfile?.element || null}
-                      userName={userProfile?.name || "观星者"}
+                      userElement={null}
+                      userName="设计预览源焰"
                       onFuse={handleSynastryFuse}
                       onReset={() => {
                         setReactionPreview(null);

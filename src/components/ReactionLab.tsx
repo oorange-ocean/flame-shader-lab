@@ -41,7 +41,7 @@ export default function ReactionLab({ userElement, userName, onFuse, onReset }: 
           关系焰色反应 (Synastry Flame Lab)
         </h3>
         <p className="text-xs text-slate-400 font-sans leading-relaxed">
-          输入对方出生信息，生成双方主焰色、副焰色、焰色反应分数，以及吸引机制、冲突温度和长期共燃建议。
+          输入对方出生信息，生成双方本命焰色、焰色反应分数，以及吸引机制、冲突温度和长期共燃建议。
         </p>
       </div>
 
@@ -183,8 +183,8 @@ export default function ReactionLab({ userElement, userName, onFuse, onReset }: 
                     />
                     <span className="text-[10px] font-mono text-slate-500 uppercase truncate">{item.label}</span>
                   </div>
-                  <p className="text-[11px] text-slate-200 font-semibold">{item.flame.primary}</p>
-                  <p className="text-[10px] text-slate-500 mt-0.5">{item.flame.secondary}</p>
+                  <p className="text-[11px] text-slate-200 font-semibold">{item.flame.flameName}</p>
+                  <p className="text-[10px] text-slate-500 mt-0.5">{item.flame.detail}</p>
                 </div>
               ))}
             </div>

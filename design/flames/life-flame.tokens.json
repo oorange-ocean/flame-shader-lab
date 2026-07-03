@@ -1,11 +1,11 @@
 {
   "version": 1,
-  "updatedAt": "2026-07-03T08:21:45.426Z",
+  "updatedAt": "2026-07-03T08:45:23.358Z",
   "palettes": [
     {
       "id": "zodiac_aries_red",
       "name": "赤红焰",
-      "role": "本命主焰",
+      "role": "本命焰色",
       "zodiacSign": "白羊",
       "zodiacAbbr": "羊",
       "zodiacOrder": 1,
@@ -30,7 +30,7 @@
     {
       "id": "zodiac_taurus_gold",
       "name": "金阳焰",
-      "role": "本命主焰",
+      "role": "本命焰色",
       "zodiacSign": "金牛",
       "zodiacAbbr": "牛",
       "zodiacOrder": 2,
@@ -55,7 +55,7 @@
     {
       "id": "zodiac_gemini_yellow",
       "name": "荧黄焰",
-      "role": "本命主焰",
+      "role": "本命焰色",
       "zodiacSign": "双子",
       "zodiacAbbr": "双",
       "zodiacOrder": 3,
@@ -80,7 +80,7 @@
     {
       "id": "zodiac_cancer_moon",
       "name": "月白焰",
-      "role": "本命主焰",
+      "role": "本命焰色",
       "zodiacSign": "巨蟹",
       "zodiacAbbr": "蟹",
       "zodiacOrder": 4,
@@ -105,7 +105,7 @@
     {
       "id": "zodiac_leo_gold",
       "name": "金阳焰",
-      "role": "本命主焰",
+      "role": "本命焰色",
       "zodiacSign": "狮子",
       "zodiacAbbr": "狮",
       "zodiacOrder": 5,
@@ -130,7 +130,7 @@
     {
       "id": "zodiac_virgo_yellow",
       "name": "荧黄焰",
-      "role": "本命主焰",
+      "role": "本命焰色",
       "zodiacSign": "处女",
       "zodiacAbbr": "处",
       "zodiacOrder": 6,
@@ -155,7 +155,7 @@
     {
       "id": "zodiac_libra_rose",
       "name": "玫瑰焰",
-      "role": "本命主焰",
+      "role": "本命焰色",
       "zodiacSign": "天秤",
       "zodiacAbbr": "秤",
       "zodiacOrder": 7,
@@ -180,7 +180,7 @@
     {
       "id": "zodiac_scorpio_purple",
       "name": "深紫焰",
-      "role": "本命主焰",
+      "role": "本命焰色",
       "zodiacSign": "天蝎",
       "zodiacAbbr": "蝎",
       "zodiacOrder": 8,
@@ -205,7 +205,7 @@
     {
       "id": "zodiac_sagittarius_indigo",
       "name": "靛蓝焰",
-      "role": "本命主焰",
+      "role": "本命焰色",
       "zodiacSign": "射手",
       "zodiacAbbr": "射",
       "zodiacOrder": 9,
@@ -230,7 +230,7 @@
     {
       "id": "zodiac_capricorn_graphite",
       "name": "石墨焰",
-      "role": "本命主焰",
+      "role": "本命焰色",
       "zodiacSign": "摩羯",
       "zodiacAbbr": "摩",
       "zodiacOrder": 10,
@@ -255,7 +255,7 @@
     {
       "id": "zodiac_aquarius_electric",
       "name": "电蓝焰",
-      "role": "本命主焰",
+      "role": "本命焰色",
       "zodiacSign": "水瓶",
       "zodiacAbbr": "瓶",
       "zodiacOrder": 11,
@@ -280,7 +280,7 @@
     {
       "id": "zodiac_pisces_sea",
       "name": "海雾焰",
-      "role": "本命主焰",
+      "role": "本命焰色",
       "zodiacSign": "双鱼",
       "zodiacAbbr": "鱼",
       "zodiacOrder": 12,
@@ -311,11 +311,11 @@
       "productMeaning": "能量充足、外放、适合行动与表达。",
       "visualGoal": "火焰明亮、上升感强，核心颜色清晰。",
       "parameters": {
-        "speed": 1.35,
-        "turbulence": 0.7,
+        "speed": 0.6,
+        "turbulence": 0.3,
         "wind": 0,
-        "scale": 1.12,
-        "intensity": 1.35
+        "scale": 0.6,
+        "intensity": 1.1
       },
       "modifier": {
         "speed": "+20%",
@@ -396,9 +396,9 @@
       "visualGoal": "火焰速度快、噪声粗粝、亮度刺眼，有过载感。",
       "parameters": {
         "speed": 2.15,
-        "turbulence": 1.45,
+        "turbulence": 0.5,
         "wind": 0.34,
-        "scale": 1.28,
+        "scale": 0.6,
         "intensity": 1.64
       },
       "modifier": {
@@ -481,11 +481,11 @@
         "glow": "#f0e7ff"
       },
       "shaderParams": {
-        "speed": 1.25,
-        "turbulence": 1.15,
-        "wind": 0.14,
+        "speed": 0.3,
+        "turbulence": 0.3,
+        "wind": -1.1,
         "scale": 1.18,
-        "intensity": 1.25,
+        "intensity": 0.6,
         "colorInner": "#d8f7ff",
         "colorOuter": "#40e0d0"
       },

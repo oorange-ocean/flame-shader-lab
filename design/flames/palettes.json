@@ -2,7 +2,7 @@
   {
     "id": "zodiac_aries_red",
     "name": "赤红焰",
-    "role": "本命主焰",
+    "role": "本命焰色",
     "zodiacSign": "白羊",
     "zodiacAbbr": "羊",
     "zodiacOrder": 1,
@@ -27,7 +27,7 @@
   {
     "id": "zodiac_taurus_gold",
     "name": "金阳焰",
-    "role": "本命主焰",
+    "role": "本命焰色",
     "zodiacSign": "金牛",
     "zodiacAbbr": "牛",
     "zodiacOrder": 2,
@@ -52,7 +52,7 @@
   {
     "id": "zodiac_gemini_yellow",
     "name": "荧黄焰",
-    "role": "本命主焰",
+    "role": "本命焰色",
     "zodiacSign": "双子",
     "zodiacAbbr": "双",
     "zodiacOrder": 3,
@@ -77,7 +77,7 @@
   {
     "id": "zodiac_cancer_moon",
     "name": "月白焰",
-    "role": "本命主焰",
+    "role": "本命焰色",
     "zodiacSign": "巨蟹",
     "zodiacAbbr": "蟹",
     "zodiacOrder": 4,
@@ -102,7 +102,7 @@
   {
     "id": "zodiac_leo_gold",
     "name": "金阳焰",
-    "role": "本命主焰",
+    "role": "本命焰色",
     "zodiacSign": "狮子",
     "zodiacAbbr": "狮",
     "zodiacOrder": 5,
@@ -127,7 +127,7 @@
   {
     "id": "zodiac_virgo_yellow",
     "name": "荧黄焰",
-    "role": "本命主焰",
+    "role": "本命焰色",
     "zodiacSign": "处女",
     "zodiacAbbr": "处",
     "zodiacOrder": 6,
@@ -152,7 +152,7 @@
   {
     "id": "zodiac_libra_rose",
     "name": "玫瑰焰",
-    "role": "本命主焰",
+    "role": "本命焰色",
     "zodiacSign": "天秤",
     "zodiacAbbr": "秤",
     "zodiacOrder": 7,
@@ -177,7 +177,7 @@
   {
     "id": "zodiac_scorpio_purple",
     "name": "深紫焰",
-    "role": "本命主焰",
+    "role": "本命焰色",
     "zodiacSign": "天蝎",
     "zodiacAbbr": "蝎",
     "zodiacOrder": 8,
@@ -202,7 +202,7 @@
   {
     "id": "zodiac_sagittarius_indigo",
     "name": "靛蓝焰",
-    "role": "本命主焰",
+    "role": "本命焰色",
     "zodiacSign": "射手",
     "zodiacAbbr": "射",
     "zodiacOrder": 9,
@@ -227,7 +227,7 @@
   {
     "id": "zodiac_capricorn_graphite",
     "name": "石墨焰",
-    "role": "本命主焰",
+    "role": "本命焰色",
     "zodiacSign": "摩羯",
     "zodiacAbbr": "摩",
     "zodiacOrder": 10,
@@ -252,7 +252,7 @@
   {
     "id": "zodiac_aquarius_electric",
     "name": "电蓝焰",
-    "role": "本命主焰",
+    "role": "本命焰色",
     "zodiacSign": "水瓶",
     "zodiacAbbr": "瓶",
     "zodiacOrder": 11,
@@ -277,7 +277,7 @@
   {
     "id": "zodiac_pisces_sea",
     "name": "海雾焰",
-    "role": "本命主焰",
+    "role": "本命焰色",
     "zodiacSign": "双鱼",
     "zodiacAbbr": "鱼",
     "zodiacOrder": 12,
