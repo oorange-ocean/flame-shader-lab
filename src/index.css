@@ -1,0 +1,22 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Space Grotesk", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+/* Custom overlay style for code editor */
+.code-textarea {
+  font-family: var(--font-mono);
+  background: transparent;
+  color: transparent;
+  caret-color: #f8fafc;
+}
+
+.code-highlight {
+  font-family: var(--font-mono);
+  pointer-events: none;
+}
+

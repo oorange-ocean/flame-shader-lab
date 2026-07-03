@@ -1,0 +1,6 @@
+{
+  "name": "Flame Shader Lab",
+  "description": "An interactive WebGL shader laboratory focused on compiling, tuning, and AI-assisted generating of multi-state procedural flames.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
