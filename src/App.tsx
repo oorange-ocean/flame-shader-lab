@@ -137,9 +137,14 @@ const CATEGORY_LABELS: Record<FlamePreset["category"], string> = {
   fantasy: "探索",
 };
 
-type SidebarTab = "states" | "palette" | "editor" | "synastry";
+const SHADER_PRESET_IDS = new Set(["natal_red_gold", "procedural_candle_flame", "volumetric_core_column"]);
+const SHADER_PRESETS = FLAME_PRESETS.filter((preset) => SHADER_PRESET_IDS.has(preset.id));
+const DEFAULT_SHADER_PRESET = SHADER_PRESETS[0] || FLAME_PRESETS[0];
+
+type SidebarTab = "shader" | "states" | "palette" | "editor" | "synastry";
 
 const SIDEBAR_TABS: Array<{ id: SidebarTab; label: string; Icon: LucideIcon }> = [
+  { id: "shader", label: "Shader", Icon: Flame },
   { id: "palette", label: "焰色", Icon: Palette },
   { id: "states", label: "状态", Icon: Sliders },
   { id: "synastry", label: "合盘", Icon: Heart },
@@ -314,10 +319,10 @@ export default function App() {
   const getInitialPreset = () => {
     const savedPresetId = localStorage.getItem(scopedStorageKey("flame_active_preset_id"));
     if (savedPresetId) {
-      const found = FLAME_PRESETS.find((preset) => preset.id === savedPresetId);
+      const found = SHADER_PRESETS.find((preset) => preset.id === savedPresetId);
       if (found) return found;
     }
-    return FLAME_PRESETS[0];
+    return DEFAULT_SHADER_PRESET;
   };
 
   // Shader configuration states
@@ -1242,7 +1247,7 @@ export default function App() {
             </div>
 
             {/* Tab navigation headers */}
-            <div className="px-4 py-2 border-b border-slate-900/60 bg-slate-950 grid grid-cols-4 gap-1">
+            <div className="px-4 py-2 border-b border-slate-900/60 bg-slate-950 grid grid-cols-5 gap-1">
               {SIDEBAR_TABS.map(({ id, label, Icon }) => (
                 <button
                   key={id}
@@ -1260,6 +1265,79 @@ export default function App() {
 
             {/* Scrollable tab workspace */}
             <div className="flex-1 overflow-y-auto p-6 space-y-6">
+              {activeTab === "shader" && (
+                <div className="space-y-5">
+                  <div>
+                    <h3 className="text-xs font-mono text-slate-500 uppercase tracking-wider mb-2 flex items-center gap-1.5">
+                      <Flame className="w-3.5 h-3.5 text-orange-500" />
+                      Shader 选项
+                    </h3>
+                    <p className="text-xs text-slate-400 leading-relaxed font-sans">
+                      先选择火焰的底层视觉算法，再到焰色、状态和源码里继续细调。这里切换的是 shader 结构，不是单个颜色。
+                    </p>
+                  </div>
+
+                  <div className="rounded-xl border border-slate-900 bg-slate-900/30 p-3">
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <span className="text-[10px] font-mono uppercase text-slate-500">当前 Shader</span>
+                        <p className="mt-1 text-sm font-semibold text-slate-100 truncate">{activePreset.name}</p>
+                        <p className="mt-1 text-[11px] font-mono text-slate-500">{activePreset.nameEn}</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleResetShader}
+                        className="shrink-0 h-9 px-3 bg-slate-950 border border-slate-800 text-slate-300 hover:text-slate-100 text-[11px] font-semibold rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        重置
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-2">
+                    {SHADER_PRESETS.map((preset) => (
+                      <button
+                        key={preset.id}
+                        id={`btn-shader-preset-${preset.id}`}
+                        type="button"
+                        onClick={() => handleSelectPreset(preset)}
+                        className={`w-full p-3 border rounded-xl text-left transition-all hover:translate-x-1 duration-200 cursor-pointer ${
+                          activePreset.id === preset.id
+                            ? "bg-orange-500/10 border-orange-500/40"
+                            : "bg-slate-900/20 border-slate-900 hover:border-slate-800"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <FlameSwatch core={preset.parameters.colorInner} edge={preset.parameters.colorOuter} />
+                            <span className="font-semibold text-sm text-slate-200 truncate">{preset.name}</span>
+                          </div>
+                          <span className="text-[10px] font-mono text-slate-500 shrink-0">
+                            Shader
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-slate-400 leading-relaxed mt-2">{preset.description}</p>
+                        <div className="grid grid-cols-5 gap-1.5 mt-3">
+                          {[
+                            ["速", preset.parameters.speed],
+                            ["噪", preset.parameters.turbulence],
+                            ["风", preset.parameters.wind],
+                            ["体", preset.parameters.scale],
+                            ["亮", preset.parameters.intensity],
+                          ].map(([label, value]) => (
+                            <div key={label as string} className="bg-slate-950/70 border border-slate-900 rounded-md px-1.5 py-1 text-center">
+                              <p className="text-[9px] uppercase text-slate-600 font-mono">{label as string}</p>
+                              <p className="text-[10px] text-orange-300 font-mono">{(value as number).toFixed(1)}</p>
+                            </div>
+                          ))}
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {activeTab === "states" && (
                 <div className="space-y-5">
                   <div>

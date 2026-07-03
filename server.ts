@@ -18,6 +18,7 @@ const USERS_FILE = path.join(DATA_DIR, "users.json");
 const SESSION_COOKIE = "flame_session";
 const SESSION_DAYS = 30;
 const AUTH_SECRET = process.env.AUTH_SECRET || "dev-only-flame-shader-lab-secret";
+const COOKIE_SECURE = process.env.COOKIE_SECURE === "true";
 const DESIGN_DIR = path.join(process.cwd(), "design", "flames");
 const TEMPLATE_DESIGN_FILES = {
   palettes: path.join(DESIGN_DIR, "palettes.json"),
@@ -129,7 +130,7 @@ const setSessionCookie = (res: Response, userId: string) => {
   res.cookie(SESSION_COOKIE, signSession(userId), {
     httpOnly: true,
     sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
+    secure: COOKIE_SECURE,
     maxAge: SESSION_DAYS * 24 * 60 * 60 * 1000,
     path: "/",
   });
@@ -139,7 +140,7 @@ const clearSessionCookie = (res: Response) => {
   res.clearCookie(SESSION_COOKIE, {
     httpOnly: true,
     sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
+    secure: COOKIE_SECURE,
     path: "/",
   });
 };

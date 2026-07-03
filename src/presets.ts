@@ -469,6 +469,263 @@ void main() {
 }`,
   },
   {
+    id: "procedural_candle_flame",
+    name: "烛焰 · Shadertoy 纹理",
+    nameEn: "Procedural Candle Flame",
+    category: "fantasy",
+    description: "尽量按 scarletshark 的 Procedural Candle Flame 复刻，保留 Shadertoy 的 iChannel0 噪声纹理采样、2D 蜡烛轮廓和蓝色边缘光。",
+    parameters: {
+      speed: 0.65,
+      turbulence: 0.55,
+      colorInner: "#fff2b8",
+      colorOuter: "#ff6a18",
+      wind: 0.0,
+      scale: 1.05,
+      intensity: 1.0,
+    },
+    shaderCode: `precision mediump float;
+uniform vec3 iResolution;
+uniform float iTime;
+uniform sampler2D iChannel0;
+
+const float pi = 3.14;
+const float flameEdgeWidth = 0.1;
+const float flameThinningFactor = 6.0;
+const float flameRampCenter = 0.15;
+const float flameBrightness = 2.25;
+const float bgVignetteSize = 1.3;
+const float bgJitterSpeed = 0.15;
+const float bgJitterPower = 0.16;
+const vec2 center = vec2(0.5, 0.5);
+const vec2 bgOffset = vec2(0.0, -0.1);
+const vec4 flameEdgeColor = vec4(0.0, 0.8, 1.0, 1.0);
+
+float circularVignette(in vec2 screenUV, in vec2 offset, in float scale)
+{
+    return 1.0 - (length(screenUV - offset - center) / 0.5) / scale;
+}
+
+float circularVignette(in vec2 screenUV)
+{
+    return circularVignette(screenUV, vec2(0.0), 1.0);
+}
+
+void mainImage(out vec4 fragColor, in vec2 fragCoord)
+{
+    vec2 screenUV = fragCoord.xy / iResolution.xy;
+    vec2 flameUV1 = screenUV / 9.25 + iTime * vec2(-0.06, -0.27);
+    vec2 flameUV2 = screenUV / 8.0 + iTime * vec2(-0.03, -0.21) + center;
+    float bgJitterTime = iTime * bgJitterSpeed;
+
+    vec2 bgJitter = vec2(
+        texture2D(iChannel0, vec2(bgJitterTime, 0.0)).r - 0.5,
+        texture2D(iChannel0, vec2(0.0, bgJitterTime)).r - 0.5
+    );
+
+    float bgScale = 1.0 + bgJitterPower / 2.0 - (bgJitter.x + 0.5) * bgJitterPower;
+
+    vec4 bgColor = mix(
+        vec4(0.0, 0.0, 0.05, 1.0),
+        vec4(0.35, 0.21, 0.15, 1.0),
+        circularVignette(
+            screenUV,
+            bgJitter * bgJitterPower + bgOffset,
+            bgScale * bgVignetteSize
+        )
+    );
+
+    float fade = texture2D(iChannel0, flameUV1).r * texture2D(iChannel0, flameUV2).r;
+    fade = clamp(fade + (1.0 - screenUV.y) * 0.8, 0.0, 1.0);
+
+    if (abs(screenUV.x - 0.5) > 0.5 / flameThinningFactor)
+    {
+        fragColor = bgColor;
+        return;
+    }
+    else
+    {
+        fade *= cos((screenUV.x - 0.5) * pi * flameThinningFactor);
+    }
+
+    if (screenUV.y < 0.5)
+    {
+        fade *= circularVignette(screenUV);
+    }
+    else
+    {
+        fade *= 1.0 - abs(screenUV.x - center.x) / 0.5;
+    }
+
+    vec4 flameColor;
+    float rampCenter = flameRampCenter + bgJitter.x * 0.1;
+
+    if (screenUV.y < rampCenter)
+    {
+        flameColor = mix(vec4(0.4, 0.4, 1.0, 1.0), vec4(1.0, 0.25, 0.05, 1.0), screenUV.y / rampCenter);
+    }
+    else
+    {
+        flameColor = mix(vec4(1.0, 0.25, 0.05, 1.0), vec4(1.0, 1.0, 0.8, 1.0), (screenUV.y - rampCenter) / (1.0 - rampCenter));
+    }
+
+    float clampVal = screenUV.y;
+    if (fade < clampVal)
+    {
+        fragColor = bgColor;
+        return;
+    }
+    else if (fade < clampVal + flameEdgeWidth)
+    {
+        fade = (fade - clampVal) / flameEdgeWidth;
+        flameColor = mix(flameEdgeColor, flameColor, fade);
+    }
+    else
+    {
+        fade = 1.0;
+    }
+
+    flameColor *= flameBrightness * fade;
+    flameColor.a = fade;
+    fragColor = bgColor + flameColor;
+}
+
+void main()
+{
+    mainImage(gl_FragColor, gl_FragCoord.xy);
+}`,
+  },
+  {
+    id: "volumetric_core_column",
+    name: "体积火焰 · 熔核烟柱",
+    nameEn: "Volumetric Core Column",
+    category: "fantasy",
+    description: "参考 Shadertoy 体积火焰写法改造的单通道 raymarch shader。它更像一束被噪声搅动的熔核烟柱，适合测试立体感、拖拽旋转和高能燃烧状态。",
+    parameters: {
+      speed: 0.8,
+      turbulence: 0.75,
+      colorInner: "#fff3a0",
+      colorOuter: "#ff4a12",
+      wind: 0.0,
+      scale: 1.05,
+      intensity: 1.05,
+    },
+    shaderCode: `precision mediump float;
+uniform vec2 u_resolution;
+uniform float u_time;
+uniform vec2 u_mouse;
+
+uniform float u_speed;
+uniform float u_turbulence;
+uniform vec3 u_color_inner;
+uniform vec3 u_color_outer;
+uniform float u_wind;
+uniform float u_scale;
+uniform float u_intensity;
+
+mat2 rotate2d(float a) {
+    float c = cos(a);
+    float s = sin(a);
+    return mat2(c, -s, s, c);
+}
+
+vec2 hash(vec2 p) {
+    p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)));
+    return -1.0 + 2.0 * fract(sin(p) * 43758.5453123);
+}
+
+float noise(vec2 p) {
+    const float K1 = 0.366025404;
+    const float K2 = 0.211324865;
+
+    vec2 i = floor(p + (p.x + p.y) * K1);
+    vec2 a = p - i + (i.x + i.y) * K2;
+    vec2 o = (a.x > a.y) ? vec2(1.0, 0.0) : vec2(0.0, 1.0);
+    vec2 b = a - o + K2;
+    vec2 c = a - 1.0 + 2.0 * K2;
+
+    vec3 h = max(0.5 - vec3(dot(a, a), dot(b, b), dot(c, c)), 0.0);
+    vec3 n = h * h * h * h * vec3(
+        dot(a, hash(i)),
+        dot(b, hash(i + o)),
+        dot(c, hash(i + 1.0))
+    );
+
+    return dot(n, vec3(70.0));
+}
+
+float blendedNoise(vec3 p, float t) {
+    float scale = mix(0.25, 0.55, clamp(u_turbulence, 0.0, 1.5));
+    vec3 q1 = p;
+    vec3 q2 = p;
+    q1.y -= t * 8.0;
+    q2.z += t * 8.0;
+    return (noise(q1.xy * scale) + noise(q2.xz * scale)) * 0.5;
+}
+
+float flameMap(vec3 p) {
+    float radius = 1.75 / max(u_scale, 0.2);
+    float height = 8.5;
+    p.xy += vec2(u_wind * p.y * 0.25, 2.0);
+
+    vec3 dir = p;
+    float liftMask = smoothstep(-4.0, 1.0, p.y) * 0.42 + 0.08;
+    float n = blendedNoise(p, u_time * u_speed) * liftMask;
+    p += n * dir;
+
+    float sphere = length(p) - radius;
+    float column = length(p.xz);
+    column -= (1.0 - smoothstep(0.0, height, p.y)) * radius;
+    column = max(column, p.y - height);
+    column = max(column, -p.y);
+
+    return min(sphere, column);
+}
+
+vec3 safeTanh(vec3 x) {
+    vec3 cx = clamp(x, 0.0, 10.0);
+    vec3 e2 = exp(2.0 * cx);
+    return (e2 - 1.0) / (e2 + 1.0);
+}
+
+void main() {
+    vec2 uv = (gl_FragCoord.xy * 2.0 - u_resolution.xy) / u_resolution.y;
+    vec2 mouse = (u_mouse * 2.0 - 1.0) * vec2(1.4, 0.8);
+    float t = u_time * u_speed;
+
+    vec3 ro = vec3(0.0, 0.0, -10.0);
+    vec3 rd = normalize(vec3(uv, 1.0));
+    float z = 0.0;
+    float acc = 0.0;
+    vec3 p = ro;
+
+    for (int i = 0; i < 52; i++) {
+        p = ro + rd * z;
+        p.xz = rotate2d(mouse.x + sin(t * 0.25) * 0.12) * p.xz;
+        p.yz = rotate2d(mouse.y * 0.55) * p.yz;
+
+        float d = flameMap(p);
+        d = 0.04 + abs(d) * 0.25;
+        acc += 0.1 / d;
+        z += d;
+        if (z > 80.0) {
+            break;
+        }
+    }
+
+    float glow = pow(acc, 2.0) / max(z * 85.0, 1.0);
+    float heat = clamp(glow * 7.0 + p.y * 0.08, 0.0, 1.0);
+    vec3 ramp = mix(u_color_outer, u_color_inner, heat);
+    vec3 ember = vec3(1.0, 0.2, 0.04) * smoothstep(0.25, 1.0, glow);
+    vec3 color = safeTanh((ramp + ember) * glow * 2.2 * u_intensity);
+
+    vec2 screenUV = gl_FragCoord.xy / u_resolution.xy;
+    float edgeMask = smoothstep(0.0, 0.08, screenUV.x) * (1.0 - smoothstep(0.92, 1.0, screenUV.x)) *
+                     smoothstep(0.0, 0.08, screenUV.y) * (1.0 - smoothstep(0.92, 1.0, screenUV.y));
+
+    gl_FragColor = vec4(color * edgeMask, edgeMask);
+}`,
+  },
+  {
     id: "void_darkness",
     name: "暗能虚空 · 湮灭之焰",
     nameEn: "Void Dark Matter",

@@ -28,6 +28,36 @@ void main() {
 }
 `;
 
+const createShadertoyNoiseTexture = (gl: WebGLRenderingContext) => {
+  const size = 256;
+  const data = new Uint8Array(size * size * 4);
+  let seed = 1337;
+  const nextRandom = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return (seed >>> 24) & 255;
+  };
+
+  for (let i = 0; i < size * size; i++) {
+    const value = nextRandom();
+    const offset = i * 4;
+    data[offset] = value;
+    data[offset + 1] = value;
+    data[offset + 2] = value;
+    data[offset + 3] = 255;
+  }
+
+  const texture = gl.createTexture();
+  if (!texture) return null;
+  gl.bindTexture(gl.TEXTURE_2D, texture);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, size, size, 0, gl.RGBA, gl.UNSIGNED_BYTE, data);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.bindTexture(gl.TEXTURE_2D, null);
+  return texture;
+};
+
 // Helper to convert hex color (#ffffff) to normalized vec3
 const hexToRgbVec3 = (hex: string): [number, number, number] => {
   const cleanHex = hex.replace("#", "");
@@ -58,6 +88,7 @@ export default function ShaderCanvas({
   const glRef = useRef<WebGLRenderingContext | null>(null);
   const programRef = useRef<WebGLProgram | null>(null);
   const bufferRef = useRef<WebGLBuffer | null>(null);
+  const noiseTextureRef = useRef<WebGLTexture | null>(null);
   const animationFrameRef = useRef<number | null>(null);
   const elapsedSecondsRef = useRef(0);
   const lastFrameTimeRef = useRef<number | null>(null);
@@ -106,6 +137,7 @@ export default function ShaderCanvas({
         return;
       }
       glRef.current = gl;
+      noiseTextureRef.current = createShadertoyNoiseTexture(gl);
     }
 
     // Compile Vertex Shader using the correct constant: gl.VERTEX_SHADER
@@ -261,10 +293,22 @@ export default function ShaderCanvas({
         const resolutionLocation = gl.getUniformLocation(program, "u_resolution");
         const timeLocation = gl.getUniformLocation(program, "u_time");
         const mouseLocation = gl.getUniformLocation(program, "u_mouse");
+        const shadertoyResolutionLocation = gl.getUniformLocation(program, "iResolution");
+        const shadertoyTimeLocation = gl.getUniformLocation(program, "iTime");
+        const shadertoyMouseLocation = gl.getUniformLocation(program, "iMouse");
+        const channel0Location = gl.getUniformLocation(program, "iChannel0");
 
         if (resolutionLocation) gl.uniform2f(resolutionLocation, canvas.width, canvas.height);
         if (timeLocation) gl.uniform1f(timeLocation, elapsedSecondsRef.current + timeOffset);
         if (mouseLocation) gl.uniform2f(mouseLocation, mouseRef.current[0], mouseRef.current[1]);
+        if (shadertoyResolutionLocation) gl.uniform3f(shadertoyResolutionLocation, canvas.width, canvas.height, 1.0);
+        if (shadertoyTimeLocation) gl.uniform1f(shadertoyTimeLocation, elapsedSecondsRef.current + timeOffset);
+        if (shadertoyMouseLocation) gl.uniform4f(shadertoyMouseLocation, mouseRef.current[0] * canvas.width, mouseRef.current[1] * canvas.height, 0.0, 0.0);
+        if (channel0Location && noiseTextureRef.current) {
+          gl.activeTexture(gl.TEXTURE0);
+          gl.bindTexture(gl.TEXTURE_2D, noiseTextureRef.current);
+          gl.uniform1i(channel0Location, 0);
+        }
 
         // Bind custom parameter Uniforms
         const speedLoc = gl.getUniformLocation(program, "u_speed");
@@ -316,6 +360,10 @@ export default function ShaderCanvas({
         if (programRef.current) {
           gl.deleteProgram(programRef.current);
           programRef.current = null;
+        }
+        if (noiseTextureRef.current) {
+          gl.deleteTexture(noiseTextureRef.current);
+          noiseTextureRef.current = null;
         }
       }
     };
