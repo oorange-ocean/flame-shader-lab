@@ -117,6 +117,12 @@ export const SHADER_PRESETS: FlamePreset[] = [
   uniform float iTime;
   uniform sampler2D iChannel0;
   uniform float u_speed;
+  uniform float u_turbulence;
+  uniform vec3 u_color_inner;
+  uniform vec3 u_color_outer;
+  uniform float u_wind;
+  uniform float u_scale;
+  uniform float u_intensity;
   
   const float pi = 3.14;
   const float flameEdgeWidth = 0.1;
@@ -143,9 +149,12 @@ export const SHADER_PRESETS: FlamePreset[] = [
   void mainImage(out vec4 fragColor, in vec2 fragCoord)
   {
       vec2 screenUV = fragCoord.xy / iResolution.xy;
+      screenUV.x = 0.5 + (screenUV.x - 0.5) / max(u_scale, 0.45);
+      screenUV.x -= u_wind * (1.0 - screenUV.y) * 0.04;
       float candleTime = iTime * mix(0.08, 0.42, smoothstep(0.1, 3.0, u_speed));
-      vec2 flameUV1 = screenUV / 9.25 + candleTime * vec2(-0.06, -0.27);
-      vec2 flameUV2 = screenUV / 8.0 + candleTime * vec2(-0.03, -0.21) + center;
+      float noiseScale = mix(11.5, 6.8, clamp(u_turbulence, 0.0, 1.5) / 1.5);
+      vec2 flameUV1 = screenUV / noiseScale + candleTime * vec2(-0.06, -0.27);
+      vec2 flameUV2 = screenUV / (noiseScale * 0.86) + candleTime * vec2(-0.03, -0.21) + center;
       float bgJitterTime = candleTime * bgJitterSpeed;
   
       vec2 bgJitter = vec2(
@@ -157,7 +166,7 @@ export const SHADER_PRESETS: FlamePreset[] = [
   
       vec4 bgColor = mix(
           vec4(0.0, 0.0, 0.05, 1.0),
-          vec4(0.35, 0.21, 0.15, 1.0),
+          vec4(u_color_outer * 0.22 + vec3(0.08, 0.03, 0.02), 1.0),
           circularVignette(
               screenUV,
               bgJitter * bgJitterPower + bgOffset,
@@ -189,14 +198,16 @@ export const SHADER_PRESETS: FlamePreset[] = [
   
       vec4 flameColor;
       float rampCenter = flameRampCenter + bgJitter.x * 0.1;
+      vec3 midColor = mix(u_color_outer, u_color_inner, 0.42);
+      vec3 hotColor = mix(u_color_inner, vec3(1.0), 0.35);
   
       if (screenUV.y < rampCenter)
       {
-          flameColor = mix(vec4(0.4, 0.4, 1.0, 1.0), vec4(1.0, 0.25, 0.05, 1.0), screenUV.y / rampCenter);
+          flameColor = mix(vec4(u_color_outer, 1.0), vec4(midColor, 1.0), screenUV.y / rampCenter);
       }
       else
       {
-          flameColor = mix(vec4(1.0, 0.25, 0.05, 1.0), vec4(1.0, 1.0, 0.8, 1.0), (screenUV.y - rampCenter) / (1.0 - rampCenter));
+          flameColor = mix(vec4(midColor, 1.0), vec4(hotColor, 1.0), (screenUV.y - rampCenter) / (1.0 - rampCenter));
       }
   
       float clampVal = screenUV.y;
@@ -208,14 +219,14 @@ export const SHADER_PRESETS: FlamePreset[] = [
       else if (fade < clampVal + flameEdgeWidth)
       {
           fade = (fade - clampVal) / flameEdgeWidth;
-          flameColor = mix(flameEdgeColor, flameColor, fade);
+          flameColor = mix(vec4(mix(u_color_outer, flameEdgeColor.rgb, 0.24), 1.0), flameColor, fade);
       }
       else
       {
           fade = 1.0;
       }
   
-      flameColor *= flameBrightness * fade;
+      flameColor *= flameBrightness * u_intensity * fade;
       flameColor.a = fade;
       fragColor = bgColor + flameColor;
   }
@@ -463,8 +474,8 @@ export const SHADER_PRESETS: FlamePreset[] = [
   
           if (pos.y > Y_CULL_THRESHOLD) continue;
   
-          vec3 baseCol = mix(vec3(0.1, 0.3, 0.9),
-                             vec3(1.0, 0.5, 0.0), id);
+          vec3 baseCol = mix(u_color_outer * 0.9,
+                             mix(u_color_inner, vec3(1.0), 0.18), id);
   
           float d    = length(uv - pos);
           float visc = exp(-d * (2.0 + VISCOSITY_FALLOFF *
@@ -473,7 +484,7 @@ export const SHADER_PRESETS: FlamePreset[] = [
   
           float fade = smoothstep(0.1, 0.40, pt * d);
   
-          baseCol = baseCol * fade + baseCol / 6.0 + fade * 3.0;
+          baseCol = baseCol * fade + baseCol / 6.0 + fade * mix(u_color_inner, vec3(1.0), 0.35) * 3.0;
           col    += baseCol * visc;
       }
   
@@ -584,7 +595,7 @@ export const SHADER_PRESETS: FlamePreset[] = [
       flame *= smoothstep(0.035, 0.16, flameEnergy);
       float bloomEnergy = max(max(bloom.r, bloom.g), bloom.b);
       bloom *= smoothstep(0.025, 0.18, bloomEnergy);
-      vec3 warmBloom = bloom * vec3(1.0, 0.48, 0.22);
+      vec3 warmBloom = bloom * mix(u_color_outer, u_color_inner, 0.35) * 1.35;
       float flameLuma = dot(flame, vec3(0.299, 0.587, 0.114));
       float auraMask = smoothstep(0.04, 0.7, flameLuma);
       vec3 col = flame * 0.92 + warmBloom * (1.35 - auraMask * 0.45);

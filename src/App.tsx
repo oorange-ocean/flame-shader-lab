@@ -15,6 +15,7 @@ import {
   ChevronLeft,
   Info,
   RotateCcw,
+  Pencil,
   Copy,
   CheckCircle,
   Palette,
@@ -43,6 +44,7 @@ import {
   applyFlamePalette,
   applyFlameReaction,
   applyFlameState,
+  makeShaderMotionMap,
   updatePaletteFromParams,
   updateReactionFromParams,
   updateStateFromParams,
@@ -367,9 +369,10 @@ export default function App() {
   // UI state
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [sidebarWidth, setSidebarWidth] = useState(420);
-  const [activeTab, setActiveTab] = useState<SidebarTab>("palette");
+  const [activeTab, setActiveTab] = useState<SidebarTab>("shader");
   const [selectedStateId, setSelectedStateId] = useState<FlameStateId | null>(null);
   const [selectedPaletteId, setSelectedPaletteId] = useState<string | null>(null);
+  const [editingPaletteId, setEditingPaletteId] = useState<string | null>(null);
   const [selectedReactionId, setSelectedReactionId] = useState<FlameReaction["id"] | null>(null);
   const [copiedExport, setCopiedExport] = useState(false);
   const [compileError, setCompileError] = useState<string | null>(null);
@@ -392,9 +395,10 @@ export default function App() {
     setCurrentShaderCode(getSavedShader(restoredPreset.id, restoredPreset.shaderCode));
     setSelectedStateId(null);
     setSelectedPaletteId(null);
+    setEditingPaletteId(null);
     setSelectedReactionId(null);
     setReactionPreview(null);
-    setActiveTab("palette");
+    setActiveTab("shader");
   };
 
   const handleAuthenticated = (user: AuthUser) => {
@@ -572,6 +576,7 @@ export default function App() {
     setCompileError(null);
     setSelectedStateId(null);
     setSelectedPaletteId(null);
+    setEditingPaletteId(null);
     setSelectedReactionId(null);
     setReactionPreview(null);
   };
@@ -590,17 +595,17 @@ export default function App() {
         ...current,
         updatedAt: new Date().toISOString(),
         states: current.states.map((state) =>
-          state.id === selectedStateId ? updateStateFromParams(state, updated) : state,
+          state.id === selectedStateId ? updateStateFromParams(state, updated, activePreset.id) : state,
         ),
       }));
     }
 
-    if (activeTab === "palette" && selectedPaletteId) {
+    if (activeTab === "palette" && editingPaletteId) {
       updateDesignSystem((current) => ({
         ...current,
         updatedAt: new Date().toISOString(),
         palettes: current.palettes.map((palette) =>
-          palette.id === selectedPaletteId ? updatePaletteFromParams(palette, updated) : palette,
+          palette.id === editingPaletteId ? updatePaletteFromParams(palette, updated, activePreset.id) : palette,
         ),
       }));
     }
@@ -653,20 +658,22 @@ export default function App() {
   };
 
   const handleApplyFlameState = (state: FlameState) => {
-    const updated = applyFlameState(customParams, state);
+    const updated = applyFlameState(customParams, state, activePreset.id);
     setCustomParams(updated);
     saveParams(activePreset.id, updated);
     setSelectedStateId(state.id);
     setSelectedPaletteId(null);
+    setEditingPaletteId(null);
     setSelectedReactionId(null);
     setReactionPreview(null);
   };
 
-  const handleApplyPalette = (palette: FlamePalette) => {
-    const updated = applyFlamePalette(customParams, palette);
+  const handleApplyPalette = (palette: FlamePalette, openEditor = false) => {
+    const updated = applyFlamePalette(customParams, palette, activePreset.id);
     setCustomParams(updated);
     saveParams(activePreset.id, updated);
     setSelectedPaletteId(palette.id);
+    setEditingPaletteId(openEditor ? palette.id : null);
     setSelectedStateId(null);
     setSelectedReactionId(null);
     setReactionPreview(null);
@@ -674,6 +681,13 @@ export default function App() {
 
   const handleCreateCustomPalette = () => {
     const id = `custom_${Date.now()}`;
+    const motion = {
+      speed: customParams.speed,
+      turbulence: customParams.turbulence,
+      wind: customParams.wind,
+      scale: customParams.scale,
+      intensity: customParams.intensity,
+    };
     const customPalette: FlamePalette = {
       id,
       name: "自定义焰色",
@@ -686,13 +700,8 @@ export default function App() {
         edge: customParams.colorOuter,
         glow: customParams.colorInner,
       },
-      motion: {
-        speed: customParams.speed,
-        turbulence: customParams.turbulence,
-        wind: customParams.wind,
-        scale: customParams.scale,
-        intensity: customParams.intensity,
-      },
+      motion,
+      shaderMotion: makeShaderMotionMap(motion, activePreset.id),
       meaning: "设计师新建的焰色资产，可继续调色与调参。",
       designNotes: "从当前画布参数创建。",
     };
@@ -703,6 +712,7 @@ export default function App() {
       palettes: [customPalette, ...current.palettes],
     }));
     setSelectedPaletteId(id);
+    setEditingPaletteId(id);
     setSelectedStateId(null);
     setSelectedReactionId(null);
     setReactionPreview(null);
@@ -712,13 +722,13 @@ export default function App() {
     key: "name" | "role" | "meaning" | "designNotes",
     value: string,
   ) => {
-    if (!selectedPaletteId) return;
+    if (!editingPaletteId) return;
 
     updateDesignSystem((current) => ({
       ...current,
       updatedAt: new Date().toISOString(),
       palettes: current.palettes.map((palette) =>
-        palette.id === selectedPaletteId
+        palette.id === editingPaletteId
           ? { ...palette, [key]: key === "role" ? value as FlamePaletteRole : value }
           : palette,
       ),
@@ -727,7 +737,7 @@ export default function App() {
   };
 
   const handlePaletteZodiacChange = (value: string) => {
-    if (!selectedPaletteId) return;
+    if (!editingPaletteId) return;
 
     const zodiac = ZODIAC_SIGNS.find((sign) => sign.name === value);
 
@@ -735,7 +745,7 @@ export default function App() {
       ...current,
       updatedAt: new Date().toISOString(),
       palettes: current.palettes.map((palette) =>
-        palette.id === selectedPaletteId
+        palette.id === editingPaletteId
           ? {
               ...palette,
               zodiacSign: zodiac?.name,
@@ -749,12 +759,12 @@ export default function App() {
   };
 
   const handleSaveSelectedPalette = async () => {
-    if (!selectedPaletteId) return;
+    if (!editingPaletteId) return;
     const nextDesign: FlameDesignSystem = {
       ...designSystem,
       updatedAt: new Date().toISOString(),
       palettes: designSystem.palettes.map((palette) =>
-        palette.id === selectedPaletteId ? updatePaletteFromParams(palette, customParams) : palette,
+        palette.id === editingPaletteId ? updatePaletteFromParams(palette, customParams, activePreset.id) : palette,
       ),
     };
 
@@ -763,7 +773,7 @@ export default function App() {
       setPaletteSaveNotice(true);
       window.setTimeout(() => {
         setPaletteSaveNotice(false);
-        setSelectedPaletteId(null);
+        setEditingPaletteId(null);
       }, 700);
     } catch (error: any) {
       console.error("Failed to save selected palette:", error);
@@ -773,17 +783,19 @@ export default function App() {
   };
 
   const handleDeleteSelectedPalette = async () => {
-    if (!selectedPaletteId || !selectedPaletteId.startsWith("custom_")) return;
+    if (!editingPaletteId || !editingPaletteId.startsWith("custom_")) return;
 
     const nextDesign: FlameDesignSystem = {
       ...designSystem,
       updatedAt: new Date().toISOString(),
-      palettes: designSystem.palettes.filter((palette) => palette.id !== selectedPaletteId),
+      palettes: designSystem.palettes.filter((palette) => palette.id !== editingPaletteId),
     };
 
     try {
+      const deletedPaletteId = editingPaletteId;
       await saveDesignSystemNow(nextDesign);
-      setSelectedPaletteId(null);
+      if (selectedPaletteId === deletedPaletteId) setSelectedPaletteId(null);
+      setEditingPaletteId(null);
       setPaletteSaveNotice(false);
     } catch (error: any) {
       console.error("Failed to delete selected palette:", error);
@@ -804,6 +816,7 @@ export default function App() {
     setSelectedReactionId(reaction.id);
     setSelectedStateId(null);
     setSelectedPaletteId(null);
+    setEditingPaletteId(null);
     setReactionPreview({
       userParams: makeFlameParams("#ffe600", "#ff3300", { speed: 1.1, turbulence: 0.75, wind: -0.12, scale: 0.95, intensity: 1.15 }),
       partnerParams: makeFlameParams(reaction.colors.body, reaction.colors.edge, { speed: 1, turbulence: 0.85, wind: 0.12, scale: 0.95, intensity: 1.1 }),
@@ -909,6 +922,7 @@ export default function App() {
       setSelectedReactionId(designedReaction.id);
       setSelectedStateId(null);
       setSelectedPaletteId(null);
+      setEditingPaletteId(null);
       setReactionPreview({
         userParams: makeFlameParams(result.userFlame.innerColor, result.userFlame.outerColor, { speed: 1.08, turbulence: 0.75, wind: -0.14, scale: 0.95, intensity: 1.15 }),
         partnerParams: makeFlameParams(result.partnerFlame.innerColor, result.partnerFlame.outerColor, { speed: 1.02, turbulence: 0.8, wind: 0.14, scale: 0.95, intensity: 1.12 }),
@@ -954,6 +968,8 @@ export default function App() {
     setCustomParams(synastryParams);
     setCurrentShaderCode(synastryPreset.shaderCode);
     setSelectedStateId(null);
+    setSelectedPaletteId(null);
+    setEditingPaletteId(null);
     setReactionPreview({
       userParams: makeFlameParams(result.userFlame.innerColor, result.userFlame.outerColor, { speed: 1.08, turbulence: 0.75, wind: -0.14, scale: 0.95, intensity: 1.15 }),
       partnerParams: makeFlameParams(result.partnerFlame.innerColor, result.partnerFlame.outerColor, { speed: 1.02, turbulence: 0.8, wind: 0.14, scale: 0.95, intensity: 1.12 }),
@@ -968,7 +984,7 @@ export default function App() {
   const flameStates = designSystem.states.length ? designSystem.states : FLAME_STATES;
   const flamePalettes = designSystem.palettes.length ? designSystem.palettes : FLAME_PALETTES;
   const flameReactions = designSystem.reactions.length ? designSystem.reactions : FLAME_REACTIONS;
-  const selectedPalette = flamePalettes.find((palette) => palette.id === selectedPaletteId) || null;
+  const editingPalette = flamePalettes.find((palette) => palette.id === editingPaletteId) || null;
   const natalShaderCode = FLAME_PRESETS[0].shaderCode;
   const reactionShaderCode = FLAME_PRESETS.find((preset) => preset.id === "synastry_resonance")?.shaderCode || currentShaderCode;
   const activeRenderPasses = currentShaderCode === activePreset.shaderCode ? activePreset.renderPasses : undefined;
@@ -1019,6 +1035,7 @@ export default function App() {
     setSaveError(null);
     setSelectedStateId(null);
     setSelectedPaletteId(null);
+    setEditingPaletteId(null);
     setSelectedReactionId(null);
     setReactionPreview(null);
   };
@@ -1498,7 +1515,7 @@ export default function App() {
                         焰色系统
                       </h3>
                       <p className="text-xs text-slate-400 leading-relaxed font-sans">
-                        先选择或新建一个焰色，再编辑它的颜色与运动参数。
+                        点击焰色卡片只预览效果；点击铅笔图标后再编辑名称、颜色与运动参数。
                       </p>
                     </div>
                     <button
@@ -1511,7 +1528,7 @@ export default function App() {
                     </button>
                   </div>
 
-                  {selectedPaletteId ? (
+                  {editingPaletteId ? (
                     <div className="space-y-4 bg-slate-900/30 p-4 border border-orange-500/20 rounded-xl">
                       <div className="space-y-3">
                         <div className="grid grid-cols-[1fr_auto] gap-3 items-end">
@@ -1521,13 +1538,13 @@ export default function App() {
                             </span>
                             <input
                               type="text"
-                              value={selectedPalette?.name || ""}
+                              value={editingPalette?.name || ""}
                               onChange={(event) => handlePaletteMetaChange("name", event.target.value)}
                               className="w-full py-2 px-3 bg-slate-950 border border-slate-850 rounded-lg text-slate-200 text-xs focus:outline-none focus:border-orange-500 transition-colors"
                             />
                           </label>
                           <div className="flex items-center gap-2">
-                            {selectedPaletteId?.startsWith("custom_") && (
+                            {editingPaletteId?.startsWith("custom_") && (
                               <button
                                 type="button"
                                 onClick={handleDeleteSelectedPalette}
@@ -1554,7 +1571,7 @@ export default function App() {
                               关联星座
                             </span>
                             <select
-                              value={selectedPalette?.zodiacSign || ""}
+                              value={editingPalette?.zodiacSign || ""}
                               onChange={(event) => handlePaletteZodiacChange(event.target.value)}
                               className="w-full py-2 px-3 bg-slate-950 border border-slate-850 rounded-lg text-slate-200 text-xs focus:outline-none focus:border-orange-500 transition-colors"
                             >
@@ -1572,7 +1589,7 @@ export default function App() {
                               焰色类型
                             </span>
                             <select
-                              value={selectedPalette?.role || "本命焰色"}
+                              value={editingPalette?.role || "本命焰色"}
                               onChange={(event) => handlePaletteMetaChange("role", event.target.value)}
                               className="w-full py-2 px-3 bg-slate-950 border border-slate-850 rounded-lg text-slate-200 text-xs focus:outline-none focus:border-orange-500 transition-colors"
                             >
@@ -1588,7 +1605,7 @@ export default function App() {
                             产品语义
                           </span>
                           <textarea
-                            value={selectedPalette?.meaning || ""}
+                            value={editingPalette?.meaning || ""}
                             onChange={(event) => handlePaletteMetaChange("meaning", event.target.value)}
                             className="w-full h-16 py-2 px-3 bg-slate-950 border border-slate-850 rounded-lg text-slate-200 text-xs focus:outline-none focus:border-orange-500 transition-colors resize-none leading-relaxed"
                           />
@@ -1659,7 +1676,7 @@ export default function App() {
                           设计备注
                         </span>
                         <textarea
-                          value={selectedPalette?.designNotes || ""}
+                          value={editingPalette?.designNotes || ""}
                           onChange={(event) => handlePaletteMetaChange("designNotes", event.target.value)}
                           className="w-full h-16 py-2 px-3 bg-slate-950 border border-slate-850 rounded-lg text-slate-200 text-xs focus:outline-none focus:border-orange-500 transition-colors resize-none leading-relaxed"
                         />
@@ -1667,7 +1684,7 @@ export default function App() {
                     </div>
                   ) : (
                     <div className="p-4 bg-slate-900/20 border border-dashed border-slate-800 rounded-xl text-xs text-slate-500 leading-relaxed">
-                      从下方焰色库选择一个焰色，或点击“新建”从当前画布生成自定义焰色。
+                      点击下方焰色卡片会先套用到左侧画布预览；需要修改资产时，再点卡片右侧的铅笔图标。
                     </div>
                   )}
 
@@ -1677,29 +1694,47 @@ export default function App() {
                     </span>
                     <div className="grid grid-cols-1 gap-2">
                       {flamePalettes.map((palette) => (
-                        <button
+                        <div
                           key={palette.id}
-                          id={`btn-flame-palette-${palette.id}`}
-                          type="button"
-                          onClick={() => handleApplyPalette(palette)}
-                          className={`w-full p-3 border rounded-xl text-left transition-all hover:translate-x-1 duration-200 cursor-pointer ${
+                          className={`group relative border rounded-xl transition-all hover:translate-x-1 duration-200 ${
                             selectedPaletteId === palette.id
                               ? "bg-orange-500/10 border-orange-500/40"
                               : "bg-slate-900/20 border-slate-900 hover:border-slate-800"
                           }`}
                         >
-                          <div className="flex items-center justify-between gap-3">
-                            <div className="flex items-center gap-2 min-w-0">
-                              <FlameSwatch core={palette.inner} edge={palette.outer} />
-                              <span className="font-semibold text-sm text-slate-200 truncate">{palette.name}</span>
+                          <button
+                            id={`btn-flame-palette-${palette.id}`}
+                            type="button"
+                            onClick={() => handleApplyPalette(palette)}
+                            className="w-full p-3 pr-12 text-left cursor-pointer"
+                          >
+                            <div className="flex items-center justify-between gap-3">
+                              <div className="flex items-center gap-2 min-w-0">
+                                <FlameSwatch core={palette.inner} edge={palette.outer} />
+                                <span className="font-semibold text-sm text-slate-200 truncate">{palette.name}</span>
+                              </div>
+                              <span className="text-[10px] font-mono text-slate-500 shrink-0">
+                                {palette.zodiacSign ? `${palette.zodiacSign} · ` : ""}{palette.role}
+                              </span>
                             </div>
-                            <span className="text-[10px] font-mono text-slate-500 shrink-0">
-                              {palette.zodiacSign ? `${palette.zodiacSign} · ` : ""}{palette.role}
-                            </span>
-                          </div>
-                          <p className="text-[11px] text-slate-400 leading-relaxed mt-2">{palette.meaning}</p>
-                          <p className="text-[10px] text-slate-600 leading-relaxed mt-1">{palette.designNotes}</p>
-                        </button>
+                            <p className="text-[11px] text-slate-400 leading-relaxed mt-2">{palette.meaning}</p>
+                            <p className="text-[10px] text-slate-600 leading-relaxed mt-1">{palette.designNotes}</p>
+                          </button>
+                          <button
+                            id={`btn-edit-flame-palette-${palette.id}`}
+                            type="button"
+                            onClick={() => handleApplyPalette(palette, true)}
+                            className={`absolute right-3 top-3 h-8 w-8 rounded-lg border transition-colors flex items-center justify-center cursor-pointer ${
+                              editingPaletteId === palette.id
+                                ? "border-orange-500/50 bg-orange-500/15 text-orange-200"
+                                : "border-slate-800 bg-slate-950/70 text-slate-500 hover:border-orange-500/40 hover:text-orange-200"
+                            }`}
+                            title={`编辑 ${palette.name}`}
+                            aria-label={`编辑 ${palette.name}`}
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
                       ))}
                     </div>
                   </div>

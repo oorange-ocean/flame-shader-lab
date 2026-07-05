@@ -52,6 +52,8 @@ export interface FlameMotionRecipe {
   intensity: number;
 }
 
+export type ShaderMotionMap = Record<string, FlameMotionRecipe>;
+
 export interface FlamePalette {
   id: string;
   name: string;
@@ -63,6 +65,7 @@ export interface FlamePalette {
   outer: string;
   colors: FlameColorRamp;
   motion: FlameMotionRecipe;
+  shaderMotion?: ShaderMotionMap;
   meaning: string;
   designNotes: string;
 }
@@ -74,6 +77,7 @@ export interface FlameState {
   productMeaning: string;
   visualGoal: string;
   parameters: FlameMotionRecipe;
+  shaderParameters?: ShaderMotionMap;
   modifier: {
     speed: string;
     turbulence: string;
@@ -114,6 +118,91 @@ export interface FlameDesignSystem {
   reactions: FlameReaction[];
 }
 
+export const SHADER_ADAPTATION_IDS = [
+  "natal_red_gold",
+  "procedural_candle_flame",
+  "volumetric_core_column",
+  "emberlight_single_pass",
+] as const;
+
+const clampMotion = (value: number, min: number, max: number) => Math.min(Math.max(value, min), max);
+const roundMotion = (value: number) => Number(value.toFixed(2));
+const motionRecipe = (
+  speed: number,
+  turbulence: number,
+  wind: number,
+  scale: number,
+  intensity: number,
+): FlameMotionRecipe => ({
+  speed: roundMotion(speed),
+  turbulence: roundMotion(turbulence),
+  wind: roundMotion(wind),
+  scale: roundMotion(scale),
+  intensity: roundMotion(intensity),
+});
+
+export const adaptMotionToShader = (motion: FlameMotionRecipe, shaderId: string): FlameMotionRecipe => {
+  switch (shaderId) {
+    case "procedural_candle_flame":
+      return motionRecipe(
+        clampMotion(0.18 + motion.speed * 0.26, 0.18, 0.82),
+        clampMotion(0.24 + motion.turbulence * 0.3, 0.22, 0.76),
+        clampMotion(motion.wind * 0.28, -0.35, 0.35),
+        clampMotion(0.9 + (motion.scale - 1) * 0.45, 0.72, 1.22),
+        clampMotion(0.82 + (motion.intensity - 1) * 0.38, 0.55, 1.2),
+      );
+    case "volumetric_core_column":
+      return motionRecipe(
+        clampMotion(0.42 + motion.speed * 0.28, 0.32, 1.18),
+        clampMotion(0.34 + motion.turbulence * 0.36, 0.28, 1.08),
+        clampMotion(motion.wind * 0.35, -0.45, 0.45),
+        clampMotion(0.94 + (motion.scale - 1) * 0.55, 0.72, 1.35),
+        clampMotion(0.88 + (motion.intensity - 1) * 0.42, 0.62, 1.45),
+      );
+    case "emberlight_single_pass":
+      return motionRecipe(
+        clampMotion(0.36 + motion.speed * 0.42, 0.28, 1.55),
+        clampMotion(0.42 + motion.turbulence * 0.36, 0.32, 1.22),
+        clampMotion(motion.wind * 0.42, -0.55, 0.55),
+        clampMotion(0.92 + (motion.scale - 1) * 0.5, 0.72, 1.36),
+        clampMotion(0.86 + (motion.intensity - 1) * 0.48, 0.58, 1.55),
+      );
+    case "natal_red_gold":
+    default:
+      return motionRecipe(motion.speed, motion.turbulence, motion.wind, motion.scale, motion.intensity);
+  }
+};
+
+export const makeShaderMotionMap = (
+  motion: FlameMotionRecipe,
+  sourceShaderId = "natal_red_gold",
+): ShaderMotionMap => ({
+  ...Object.fromEntries(SHADER_ADAPTATION_IDS.map((shaderId) => [shaderId, adaptMotionToShader(motion, shaderId)])),
+  [sourceShaderId]: motionRecipe(motion.speed, motion.turbulence, motion.wind, motion.scale, motion.intensity),
+});
+
+const motionForShader = (
+  baseMotion: FlameMotionRecipe,
+  shaderMotion: ShaderMotionMap | undefined,
+  shaderId = "natal_red_gold",
+) => shaderMotion?.[shaderId] || adaptMotionToShader(baseMotion, shaderId);
+
+const withPaletteShaderMotionDefaults = (palette: FlamePalette): FlamePalette => ({
+  ...palette,
+  shaderMotion: {
+    ...makeShaderMotionMap(palette.motion),
+    ...(palette.shaderMotion || {}),
+  },
+});
+
+const withStateShaderMotionDefaults = (state: FlameState): FlameState => ({
+  ...state,
+  shaderParameters: {
+    ...makeShaderMotionMap(state.parameters),
+    ...(state.shaderParameters || {}),
+  },
+});
+
 export interface FlameModule {
   id: FlamePreset["category"];
   name: string;
@@ -153,7 +242,7 @@ export const FLAME_MODULES: FlameModule[] = [
   },
 ];
 
-export const FLAME_STATES: FlameState[] = [
+const BASE_FLAME_STATES: FlameState[] = [
   {
     id: "bright",
     name: "明燃",
@@ -210,7 +299,7 @@ export const FLAME_STATES: FlameState[] = [
   },
 ];
 
-export const FLAME_PALETTES: FlamePalette[] = [
+const BASE_FLAME_PALETTES: FlamePalette[] = [
   {
     id: "zodiac_aries_red",
     name: "赤红焰",
@@ -480,26 +569,33 @@ export const FLAME_REACTIONS: FlameReaction[] = [
   },
 ];
 
+export const FLAME_STATES: FlameState[] = BASE_FLAME_STATES.map(withStateShaderMotionDefaults);
+export const FLAME_PALETTES: FlamePalette[] = BASE_FLAME_PALETTES.map(withPaletteShaderMotionDefaults);
+
 export const DEFAULT_FLAME_DESIGN_SYSTEM: FlameDesignSystem = {
-  version: 1,
+  version: 2,
   updatedAt: "2026-07-03T00:00:00.000Z",
   palettes: FLAME_PALETTES,
   states: FLAME_STATES,
   reactions: FLAME_REACTIONS,
 };
 
-export const applyFlameState = (params: FlameParameters, state: FlameState): FlameParameters => ({
+export const applyFlameState = (
+  params: FlameParameters,
+  state: FlameState,
+  shaderId = "natal_red_gold",
+): FlameParameters => ({
   ...params,
-  ...state.parameters,
+  ...motionForShader(state.parameters, state.shaderParameters, shaderId),
 });
 
-export const applyFlamePalette = (params: FlameParameters, palette: FlamePalette): FlameParameters => ({
+export const applyFlamePalette = (
+  params: FlameParameters,
+  palette: FlamePalette,
+  shaderId = "natal_red_gold",
+): FlameParameters => ({
   ...params,
-  speed: palette.motion.speed,
-  turbulence: palette.motion.turbulence,
-  wind: palette.motion.wind,
-  scale: palette.motion.scale,
-  intensity: palette.motion.intensity,
+  ...motionForShader(palette.motion, palette.shaderMotion, shaderId),
   colorInner: palette.colors.core,
   colorOuter: palette.colors.edge,
 });
@@ -513,6 +609,7 @@ export const applyFlameReaction = (reaction: FlameReaction): FlameParameters => 
 export const updatePaletteFromParams = (
   palette: FlamePalette,
   params: FlameParameters,
+  shaderId = "natal_red_gold",
 ): FlamePalette => ({
   ...palette,
   inner: params.colorInner,
@@ -522,26 +619,49 @@ export const updatePaletteFromParams = (
     core: params.colorInner,
     edge: params.colorOuter,
   },
-  motion: {
+  motion: shaderId === "natal_red_gold" ? {
     speed: params.speed,
     turbulence: params.turbulence,
     wind: params.wind,
     scale: params.scale,
     intensity: params.intensity,
+  } : palette.motion,
+  shaderMotion: {
+    ...makeShaderMotionMap(palette.motion),
+    ...(palette.shaderMotion || {}),
+    [shaderId]: {
+      speed: params.speed,
+      turbulence: params.turbulence,
+      wind: params.wind,
+      scale: params.scale,
+      intensity: params.intensity,
+    },
   },
 });
 
 export const updateStateFromParams = (
   state: FlameState,
   params: FlameParameters,
+  shaderId = "natal_red_gold",
 ): FlameState => ({
   ...state,
-  parameters: {
+  parameters: shaderId === "natal_red_gold" ? {
     speed: params.speed,
     turbulence: params.turbulence,
     wind: params.wind,
     scale: params.scale,
     intensity: params.intensity,
+  } : state.parameters,
+  shaderParameters: {
+    ...makeShaderMotionMap(state.parameters),
+    ...(state.shaderParameters || {}),
+    [shaderId]: {
+      speed: params.speed,
+      turbulence: params.turbulence,
+      wind: params.wind,
+      scale: params.scale,
+      intensity: params.intensity,
+    },
   },
 });
 
