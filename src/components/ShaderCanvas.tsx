@@ -5,6 +5,8 @@ interface ShaderCanvasProps {
   shaderCode: string;
   commonCode?: string;
   renderPasses?: ShadertoyRenderPass[];
+  /** buffer pass 使用半精度浮点纹理（存有符号速度场的流体模拟需要），不支持时自动退回 8-bit */
+  floatBuffers?: boolean;
   parameters: {
     speed: number;
     turbulence: number;
@@ -253,45 +255,69 @@ const deleteTarget = (gl: WebGLRenderingContext, target: RenderTargetPair) => {
   target.framebuffers.forEach((framebuffer) => gl.deleteFramebuffer(framebuffer));
 };
 
-const createTarget = (gl: WebGLRenderingContext, width: number, height: number): RenderTargetPair => {
-  const makeTexture = () => {
-    const texture = gl.createTexture();
-    if (!texture) throw new Error("Unable to create render texture.");
-    gl.bindTexture(gl.TEXTURE_2D, texture);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-    return texture;
-  };
-
-  const makeFramebuffer = (texture: WebGLTexture) => {
-    const framebuffer = gl.createFramebuffer();
-    if (!framebuffer) throw new Error("Unable to create framebuffer.");
-    gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
-    const status = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
-    if (status !== gl.FRAMEBUFFER_COMPLETE) {
-      throw new Error(`Framebuffer is incomplete: ${status}`);
+/**
+ * useFloat=true 时尝试半精度浮点纹理（可存负值和超 1 的值，流体反馈模拟必需；
+ * 8-bit 缓冲会把负速度截断成 0 直接毁掉模拟）。扩展缺失或帧缓冲不完整时退回 8-bit。
+ */
+const createTarget = (gl: WebGLRenderingContext, width: number, height: number, useFloat = false): RenderTargetPair => {
+  let textureType: number = gl.UNSIGNED_BYTE;
+  if (useFloat) {
+    const halfFloatExt = gl.getExtension("OES_texture_half_float");
+    const halfFloatLinearExt = gl.getExtension("OES_texture_half_float_linear");
+    if (halfFloatExt && halfFloatLinearExt) {
+      textureType = halfFloatExt.HALF_FLOAT_OES;
     }
-    return framebuffer;
+  }
+
+  const build = (type: number): RenderTargetPair => {
+    const makeTexture = () => {
+      const texture = gl.createTexture();
+      if (!texture) throw new Error("Unable to create render texture.");
+      gl.bindTexture(gl.TEXTURE_2D, texture);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, width, height, 0, gl.RGBA, type, null);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      return texture;
+    };
+
+    const makeFramebuffer = (texture: WebGLTexture) => {
+      const framebuffer = gl.createFramebuffer();
+      if (!framebuffer) throw new Error("Unable to create framebuffer.");
+      gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+      const status = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
+      if (status !== gl.FRAMEBUFFER_COMPLETE) {
+        throw new Error(`Framebuffer is incomplete: ${status}`);
+      }
+      return framebuffer;
+    };
+
+    const textureA = makeTexture();
+    const textureB = makeTexture();
+    const framebufferA = makeFramebuffer(textureA);
+    const framebufferB = makeFramebuffer(textureB);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+
+    return {
+      width,
+      height,
+      textures: [textureA, textureB],
+      framebuffers: [framebufferA, framebufferB],
+      readIndex: 0,
+    };
   };
 
-  const textureA = makeTexture();
-  const textureB = makeTexture();
-  const framebufferA = makeFramebuffer(textureA);
-  const framebufferB = makeFramebuffer(textureB);
-  gl.bindTexture(gl.TEXTURE_2D, null);
-  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-
-  return {
-    width,
-    height,
-    textures: [textureA, textureB],
-    framebuffers: [framebufferA, framebufferB],
-    readIndex: 0,
-  };
+  if (textureType !== gl.UNSIGNED_BYTE) {
+    try {
+      return build(textureType);
+    } catch {
+      // 半精度帧缓冲在该设备不可用，退回 8-bit
+    }
+  }
+  return build(gl.UNSIGNED_BYTE);
 };
 
 const deleteMultiPassRuntime = (gl: WebGLRenderingContext, runtime: MultiPassRuntime | null) => {
@@ -304,6 +330,7 @@ export default function ShaderCanvas({
   shaderCode,
   commonCode,
   renderPasses,
+  floatBuffers = false,
   parameters,
   paused = false,
   transparent = false,
@@ -332,6 +359,8 @@ export default function ShaderCanvas({
   const pausedRef = useRef(paused);
   const isDraggingRef = useRef(false);
   const latestParamsRef = useRef(parameters);
+  const floatBuffersRef = useRef(floatBuffers);
+  floatBuffersRef.current = floatBuffers;
 
   useEffect(() => {
     latestParamsRef.current = parameters;
@@ -557,7 +586,7 @@ export default function ShaderCanvas({
 
       for (const pass of runtime.passes) {
         if (pass.type === "buffer") {
-          runtime.targets.set(pass.id, createTarget(gl, canvas.width, canvas.height));
+          runtime.targets.set(pass.id, createTarget(gl, canvas.width, canvas.height, floatBuffersRef.current));
         }
       }
     };

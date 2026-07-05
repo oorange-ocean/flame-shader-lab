@@ -25,6 +25,8 @@ export interface FlamePreset {
   commonCode?: string;
   soundCode?: string;
   renderPasses?: ShadertoyRenderPass[];
+  /** buffer pass 用半精度浮点纹理（可存负值/超 1 的值，流体模拟类反馈必需），不支持时退回 8-bit */
+  floatBuffers?: boolean;
   parameters: {
     speed: number;
     turbulence: number;

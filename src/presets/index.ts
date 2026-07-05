@@ -17,6 +17,7 @@ const PRESET_ORDER = [
   "synastry_sdf_warp_collision",
   "sooty_smoke_plume",
   "glass_flame",
+  "momentum_smoke",
   "void_darkness",
 ];
 

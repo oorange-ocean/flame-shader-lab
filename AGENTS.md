@@ -46,6 +46,7 @@ npm run build    # vite build + esbuild 打包 server
 - **性能预算**（移动端 web）：raymarch ≤ 128 步（现有 preset 都在 50 上下）；每步 noise 求值尽量 ≤ 4；FBM ≤ 4 octave；每像素总迭代 ≤ 1000。
 - **渲染分辨率**：`ShaderCanvas` 默认按 CSS 像素渲染（`maxPixelRatio=1`，与 Shadertoy 一致）。不要改回跟随 `devicePixelRatio`——Retina 屏上像素量 ×4，帧率直接掉到 1/4，而火焰这类软发光体在 1x 下几乎看不出差别。
 - 多 pass 效果用 `renderPasses` 字段（参考 `emberlight_single_pass`），feedback 用 `inputs: [{ channel: 0, source: "self" }]`。
+- feedback buffer 里要存**有符号或超出 [0,1] 的值**（如流体模拟的速度场）时，preset 必须设 `floatBuffers: true`（参考 `momentum_smoke`）——默认 8-bit 缓冲会把负值截断成 0，模拟直接失效。
 
 ## 验证方式
 
