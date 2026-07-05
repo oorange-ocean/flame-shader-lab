@@ -14,6 +14,7 @@ const PRESET_ORDER = [
   "procedural_candle_flame",
   "volumetric_core_column",
   "emberlight_single_pass",
+  "synastry_sdf_warp_collision",
   "void_darkness",
 ];
 

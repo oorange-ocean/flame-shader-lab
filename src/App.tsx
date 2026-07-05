@@ -16,6 +16,7 @@ import {
   Copy,
   CheckCircle,
   Palette,
+  Heart,
   LogOut,
   UserRound,
   ExternalLink,
@@ -41,7 +42,9 @@ import {
 } from "./flameSystem";
 
 const ACTIVE_USER_ID_KEY = "flame_active_user_id";
-const SHADER_PROTOTYPE_IDS = new Set(["natal_red_gold", "procedural_candle_flame", "volumetric_core_column", "emberlight_single_pass"]);
+const SHADER_LIBRARY_IDS = new Set(["natal_red_gold", "procedural_candle_flame", "volumetric_core_column", "emberlight_single_pass"]);
+const SYNASTRY_PROTOTYPE_IDS = new Set(["synastry_sdf_warp_collision"]);
+const SHADER_PROTOTYPE_IDS = new Set([...SHADER_LIBRARY_IDS, ...SYNASTRY_PROTOTYPE_IDS]);
 
 const scopedStorageKey = (key: string) => {
   const userId = localStorage.getItem(ACTIVE_USER_ID_KEY);
@@ -108,16 +111,18 @@ const CATEGORY_LABELS: Record<FlamePreset["category"], string> = {
   fantasy: "探索",
 };
 
-const SHADER_PRESET_IDS = SHADER_PROTOTYPE_IDS;
+const SHADER_PRESET_IDS = SHADER_LIBRARY_IDS;
 const SHADER_PRESETS = FLAME_PRESETS.filter((preset) => SHADER_PRESET_IDS.has(preset.id));
+const SYNASTRY_PRESETS = FLAME_PRESETS.filter((preset) => SYNASTRY_PROTOTYPE_IDS.has(preset.id));
 const DEFAULT_SHADER_PRESET = SHADER_PRESETS[0] || FLAME_PRESETS[0];
 
-type SidebarTab = "shader" | "states" | "palette";
+type SidebarTab = "shader" | "palette" | "states" | "synastry";
 
 const SIDEBAR_TABS: Array<{ id: SidebarTab; label: string; Icon: LucideIcon }> = [
   { id: "shader", label: "Shader", Icon: Flame },
   { id: "palette", label: "焰色", Icon: Palette },
   { id: "states", label: "状态", Icon: Sliders },
+  { id: "synastry", label: "合盘", Icon: Heart },
 ];
 
 interface AuthUser {
@@ -706,8 +711,9 @@ export default function App() {
   const editingPalette = flamePalettes.find((palette) => palette.id === editingPaletteId) || null;
   const activeRenderPasses = currentShaderCode === activePreset.shaderCode ? activePreset.renderPasses : undefined;
   const activeCommonCode = currentShaderCode === activePreset.shaderCode ? activePreset.commonCode : undefined;
-  const isShaderPrototypePreview = activeTab === "shader" && SHADER_PRESET_IDS.has(activePreset.id);
-  const previewParams = isShaderPrototypePreview ? activePreset.parameters : customParams;
+  const isReadOnlyPrototypePreview =
+    (activeTab === "shader" || activeTab === "synastry") && SHADER_PROTOTYPE_IDS.has(activePreset.id);
+  const previewParams = isReadOnlyPrototypePreview ? activePreset.parameters : customParams;
   const handleSidebarResizeStart = (event: ReactMouseEvent<HTMLDivElement>) => {
     event.preventDefault();
     const handleMouseMove = (moveEvent: MouseEvent) => {
@@ -936,7 +942,7 @@ export default function App() {
             </div>
 
             {/* Tab navigation headers */}
-            <div className="px-4 py-2 border-b border-slate-900/60 bg-slate-950 grid grid-cols-3 gap-1">
+            <div className="px-4 py-2 border-b border-slate-900/60 bg-slate-950 grid grid-cols-4 gap-1">
               {SIDEBAR_TABS.map(({ id, label, Icon }) => (
                 <button
                   key={id}
@@ -1020,6 +1026,66 @@ export default function App() {
                               {preset.sourceLabel || "内部原型"}
                             </span>
                           )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {activeTab === "synastry" && (
+                <div className="space-y-5">
+                  <div>
+                    <h3 className="text-xs font-mono text-slate-500 uppercase tracking-wider mb-2 flex items-center gap-1.5">
+                      <Heart className="w-3.5 h-3.5 text-orange-500" />
+                      合盘实验
+                    </h3>
+                    <p className="text-xs text-slate-400 leading-relaxed font-sans">
+                      这里先验证两团火焰靠近、牵引、接触和共燃的视觉机制。动画与性能仍是实验状态。
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-2">
+                    {SYNASTRY_PRESETS.map((preset) => (
+                      <div
+                        key={preset.id}
+                        className={`border rounded-xl transition-all hover:translate-x-1 duration-200 ${
+                          activePreset.id === preset.id
+                            ? "bg-orange-500/10 border-orange-500/40"
+                            : "bg-slate-900/20 border-slate-900 hover:border-slate-800"
+                        }`}
+                      >
+                        <button
+                          id={`btn-synastry-preset-${preset.id}`}
+                          type="button"
+                          onClick={() => handleSelectPreset(preset)}
+                          className="w-full p-3 text-left cursor-pointer"
+                        >
+                          <div className="flex items-center justify-between gap-3">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <FlameSwatch core={preset.parameters.colorInner} edge={preset.parameters.colorOuter} />
+                              <span className="font-semibold text-sm text-slate-200 truncate">{preset.name}</span>
+                            </div>
+                            <div className="flex flex-wrap justify-end gap-1 shrink-0 max-w-[46%]">
+                              {(preset.techTags || [preset.technique || "GLSL"]).map((tag) => (
+                                <span
+                                  key={tag}
+                                  className="rounded-md border border-slate-800 bg-slate-950/70 px-1.5 py-0.5 text-[9px] font-mono uppercase tracking-wide text-slate-500"
+                                >
+                                  {tag}
+                                </span>
+                              ))}
+                            </div>
+                          </div>
+                          <p className="text-[11px] text-slate-400 leading-relaxed mt-2">{preset.description}</p>
+                        </button>
+                        <div className="px-3 pb-3 -mt-1 flex items-center justify-between gap-3">
+                          <span className="text-[10px] font-mono text-slate-600 truncate">
+                            {preset.nameEn}
+                          </span>
+                          <span className="shrink-0 text-[10px] font-mono text-slate-500">
+                            内部实验
+                          </span>
                         </div>
                       </div>
                     ))}
