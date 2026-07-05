@@ -87,6 +87,13 @@ const getSavedShader = (presetId: string, defaultShader: string): string => {
     if (savedDict) {
       const dict = JSON.parse(savedDict);
       if (dict[presetId]) {
+        if (
+          presetId === "procedural_candle_flame" &&
+          typeof dict[presetId] === "string" &&
+          dict[presetId].includes("flameUV1 = screenUV / 9.25 + iTime")
+        ) {
+          return defaultShader;
+        }
         if (typeof dict[presetId] === "string" && dict[presetId].includes("col * xorCol.rgb")) {
           return defaultShader;
         }

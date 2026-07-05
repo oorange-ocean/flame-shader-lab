@@ -61,19 +61,50 @@ uniform float u_intensity;
 const createShadertoyNoiseTexture = (gl: WebGLRenderingContext) => {
   const size = 256;
   const data = new Uint8Array(size * size * 4);
-  let seed = 1337;
-  const nextRandom = () => {
-    seed = (seed * 1664525 + 1013904223) >>> 0;
-    return (seed >>> 24) & 255;
+
+  const wrap = (value: number, period: number) => ((value % period) + period) % period;
+  const fade = (t: number) => t * t * t * (t * (t * 6 - 15) + 10);
+  const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+  const hash = (x: number, y: number, period: number) => {
+    const xi = wrap(x, period);
+    const yi = wrap(y, period);
+    let n = Math.imul(xi, 374761393) ^ Math.imul(yi, 668265263) ^ Math.imul(period, 1442695041);
+    n = Math.imul(n ^ (n >>> 13), 1274126177);
+    return ((n ^ (n >>> 16)) >>> 0) / 4294967295;
+  };
+  const valueNoise = (x: number, y: number, period: number) => {
+    const x0 = Math.floor(x);
+    const y0 = Math.floor(y);
+    const tx = fade(x - x0);
+    const ty = fade(y - y0);
+    const a = hash(x0, y0, period);
+    const b = hash(x0 + 1, y0, period);
+    const c = hash(x0, y0 + 1, period);
+    const d = hash(x0 + 1, y0 + 1, period);
+    return lerp(lerp(a, b, tx), lerp(c, d, tx), ty);
+  };
+  const fbmNoise = (u: number, v: number) => {
+    let value = 0;
+    let amplitude = 0.55;
+    let weight = 0;
+    for (let octave = 0; octave < 4; octave++) {
+      const period = 16 * (1 << octave);
+      value += valueNoise(u * period, v * period, period) * amplitude;
+      weight += amplitude;
+      amplitude *= 0.5;
+    }
+    return value / weight;
   };
 
-  for (let i = 0; i < size * size; i++) {
-    const value = nextRandom();
-    const offset = i * 4;
-    data[offset] = value;
-    data[offset + 1] = value;
-    data[offset + 2] = value;
-    data[offset + 3] = 255;
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const value = Math.round(fbmNoise(x / size, y / size) * 255);
+      const offset = (y * size + x) * 4;
+      data[offset] = value;
+      data[offset + 1] = value;
+      data[offset + 2] = value;
+      data[offset + 3] = 255;
+    }
   }
 
   const texture = gl.createTexture();
@@ -82,7 +113,8 @@ const createShadertoyNoiseTexture = (gl: WebGLRenderingContext) => {
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, size, size, 0, gl.RGBA, gl.UNSIGNED_BYTE, data);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
   gl.bindTexture(gl.TEXTURE_2D, null);
   return texture;

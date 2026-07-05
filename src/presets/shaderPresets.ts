@@ -104,7 +104,7 @@ export const SHADER_PRESETS: FlamePreset[] = [
       sourceLabel: "Shadertoy: Candle Flame",
       sourceUrl: "https://www.shadertoy.com/view/Xd2BRc",
       parameters: {
-        speed: 0.65,
+        speed: 0.38,
         turbulence: 0.55,
         colorInner: "#fff2b8",
         colorOuter: "#ff6a18",
@@ -116,6 +116,7 @@ export const SHADER_PRESETS: FlamePreset[] = [
   uniform vec3 iResolution;
   uniform float iTime;
   uniform sampler2D iChannel0;
+  uniform float u_speed;
   
   const float pi = 3.14;
   const float flameEdgeWidth = 0.1;
@@ -142,9 +143,10 @@ export const SHADER_PRESETS: FlamePreset[] = [
   void mainImage(out vec4 fragColor, in vec2 fragCoord)
   {
       vec2 screenUV = fragCoord.xy / iResolution.xy;
-      vec2 flameUV1 = screenUV / 9.25 + iTime * vec2(-0.06, -0.27);
-      vec2 flameUV2 = screenUV / 8.0 + iTime * vec2(-0.03, -0.21) + center;
-      float bgJitterTime = iTime * bgJitterSpeed;
+      float candleTime = iTime * mix(0.08, 0.42, smoothstep(0.1, 3.0, u_speed));
+      vec2 flameUV1 = screenUV / 9.25 + candleTime * vec2(-0.06, -0.27);
+      vec2 flameUV2 = screenUV / 8.0 + candleTime * vec2(-0.03, -0.21) + center;
+      float bgJitterTime = candleTime * bgJitterSpeed;
   
       vec2 bgJitter = vec2(
           texture2D(iChannel0, vec2(bgJitterTime, 0.0)).r - 0.5,
@@ -525,28 +527,29 @@ export const SHADER_PRESETS: FlamePreset[] = [
           id: "emberlight_bloom",
           name: "Buffer C / Bloom",
           type: "buffer",
-          inputs: [
-            { channel: 0, source: "buffer", passId: "emberlight_buffer_b" },
-            { channel: 1, source: "self" },
-          ],
+          inputs: [{ channel: 0, source: "buffer", passId: "emberlight_buffer_b" }],
           code: `
   void mainImage(out vec4 O, in vec2 C) {
       vec2 st = C / iResolution.xy;
       vec2 px = 1.0 / iResolution.xy;
       vec3 glow = vec3(0.0);
+      float total = 0.0;
   
-      glow += texture(iChannel0, st).rgb * 0.34;
-      glow += texture(iChannel0, st + px * vec2(3.0, 0.0)).rgb * 0.12;
-      glow += texture(iChannel0, st - px * vec2(3.0, 0.0)).rgb * 0.12;
-      glow += texture(iChannel0, st + px * vec2(0.0, 3.0)).rgb * 0.12;
-      glow += texture(iChannel0, st - px * vec2(0.0, 3.0)).rgb * 0.12;
-      glow += texture(iChannel0, st + px * vec2(5.0, 5.0)).rgb * 0.045;
-      glow += texture(iChannel0, st + px * vec2(-5.0, 5.0)).rgb * 0.045;
-      glow += texture(iChannel0, st + px * vec2(5.0, -5.0)).rgb * 0.045;
-      glow += texture(iChannel0, st + px * vec2(-5.0, -5.0)).rgb * 0.045;
+      for (int x = -2; x <= 2; x++) {
+          for (int y = -2; y <= 2; y++) {
+              vec2 offset = vec2(float(x), float(y));
+              float dist = dot(offset, offset);
+              float weight = exp(-dist * 0.22);
+              vec3 sampleCol = texture(iChannel0, st + offset * px * 8.0).rgb;
+              vec3 bright = max(sampleCol - vec3(0.42), vec3(0.0));
+              glow += bright * weight;
+              total += weight;
+          }
+      }
   
-      vec3 prev = texture(iChannel1, st).rgb;
-      O = vec4(mix(prev * 0.92, glow, 0.35), 1.0);
+      glow /= max(total, 0.001);
+      glow = min(glow, vec3(1.4));
+      O = vec4(glow, 1.0);
   }
   `,
         },
@@ -563,42 +566,30 @@ export const SHADER_PRESETS: FlamePreset[] = [
   float h(float n){return fract(sin(n)*43758.5453);}
   float n1(float t){float i=floor(t*501.043434);float f=fract(t*501.043434);return mix(h(i),h(i+1.),f*f*(3.-2.*f));}
   float h2(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
+  vec3 softTone(vec3 c) {
+      c = max(c, vec3(0.0));
+      c = c / (vec3(1.0) + c * 0.72);
+      return pow(clamp(c, 0.0, 1.0), vec3(0.92));
+  }
   void mainImage(out vec4 O, in vec2 C) {
       vec2 st = C / iResolution.xy;
       vec3 bloom = texture(iChannel2, st).rgb;
       vec2 uv = st * 2.0 - 1.0;
       uv.x *= iResolution.x / iResolution.y;
-      float panelB = -1.0, panelT = -0.85;
-      bool panel = uv.y < panelT && uv.y >= panelB;
   
       float noiseVal = fbm(uv * 2.0 + iTime * 0.5);
       vec2 shift = (texture(iChannel1, st).rg + (noiseVal * 0.02)) * 0.009;
       vec3 flame = texture(iChannel0, st + shift).rgb;
-      vec3 baseCol = vec3(0.94);
-      vec3 col = flame + bloom * 12.0;
-  
-      if (panel) {
-          col = baseCol;
-          float delay = 0.5, t = max(iTime - delay, 0.0);
-          float dist = distance(vec2(uv.x, uv.y * 1.5), vec2(0.0, panelT));
-          float br = log(1.0 + t) * 0.2;
-          float be = smoothstep(br, br + 0.2, dist);
-          float localY = (uv.y - panelB) / (panelT - panelB);
-          float vf = smoothstep(0.1, 1.0, localY);
-          float bp = (1.0 - be) * vf;
-  
-          if (bp > 0.0) {
-              if (bp < 0.3) {
-                  col = mix(baseCol, vec3(1.0, 0.2, 0.0), smoothstep(0.0, 0.3, bp));
-              } else if (bp < 0.6) {
-                  col = mix(vec3(1.0, 0.2, 0.0), vec3(0.0), smoothstep(0.3, 0.6, bp));
-              } else {
-                  col = mix(vec3(0.0), flame, smoothstep(0.6, 1.0, bp));
-              }
-              float charNoise = step(0.85, h2(floor(uv * 250.0 + iTime * 2.0)));
-              col = mix(col, flame, charNoise * smoothstep(0.7, 1.0, bp));
-          }
-      }
+      float flameEnergy = max(max(flame.r, flame.g), flame.b);
+      flame *= smoothstep(0.035, 0.16, flameEnergy);
+      float bloomEnergy = max(max(bloom.r, bloom.g), bloom.b);
+      bloom *= smoothstep(0.025, 0.18, bloomEnergy);
+      vec3 warmBloom = bloom * vec3(1.0, 0.48, 0.22);
+      float flameLuma = dot(flame, vec3(0.299, 0.587, 0.114));
+      float auraMask = smoothstep(0.04, 0.7, flameLuma);
+      vec3 col = flame * 0.92 + warmBloom * (1.35 - auraMask * 0.45);
+      col = softTone(col);
+      col *= 1.0 - smoothstep(0.9, 1.45, length(uv * vec2(0.72, 1.0))) * 0.45;
   
       O = vec4(col, 1.0);
   }
