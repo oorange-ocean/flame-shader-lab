@@ -42,7 +42,7 @@ import {
 } from "./flameSystem";
 
 const ACTIVE_USER_ID_KEY = "flame_active_user_id";
-const SHADER_LIBRARY_IDS = new Set(["natal_red_gold", "procedural_candle_flame", "volumetric_core_column", "emberlight_single_pass"]);
+const SHADER_LIBRARY_IDS = new Set(["natal_red_gold", "procedural_candle_flame", "volumetric_core_column", "emberlight_single_pass", "sooty_smoke_plume"]);
 const SYNASTRY_PROTOTYPE_IDS = new Set(["synastry_sdf_warp_collision"]);
 const SHADER_PROTOTYPE_IDS = new Set([...SHADER_LIBRARY_IDS, ...SYNASTRY_PROTOTYPE_IDS]);
 

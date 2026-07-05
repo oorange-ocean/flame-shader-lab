@@ -15,6 +15,7 @@ const PRESET_ORDER = [
   "volumetric_core_column",
   "emberlight_single_pass",
   "synastry_sdf_warp_collision",
+  "sooty_smoke_plume",
   "void_darkness",
 ];
 

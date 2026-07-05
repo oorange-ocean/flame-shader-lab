@@ -28,8 +28,9 @@ npm run build    # vite build + esbuild 打包 server
 
 1. 在 `shaderPresets.ts`（探索类）或 `productPresets.ts`（产品类）加一个 `FlamePreset` 对象；
 2. 把 preset `id` 加进 `src/presets/index.ts` 的 `PRESET_ORDER`；
-3. 若要接入日状态/焰色系统，在 `flameSystem.ts` 的 `adaptMotionToShader` 里补一个 case（把语义参数映射到该 shader 的合理区间）并将 id 加入 `SHADER_ADAPTATION_IDS`；
-4. 填写 `description`（业务用途）、`technique`、`techTags`、`sourceLabel/sourceUrl`（如果改编自 Shadertoy 必须注明出处）。
+3. 把 `id` 加进 `src/App.tsx` 的 tab 白名单，否则 UI 不显示：shader tab 用 `SHADER_LIBRARY_IDS`，合盘 tab 用 `SYNASTRY_PROTOTYPE_IDS`；
+4. 若要接入日状态/焰色系统，在 `flameSystem.ts` 的 `adaptMotionToShader` 里补一个 case（把语义参数映射到该 shader 的合理区间）并将 id 加入 `SHADER_ADAPTATION_IDS`；
+5. 填写 `description`（业务用途）、`technique`、`techTags`、`sourceLabel/sourceUrl`（如果改编自 Shadertoy 必须注明出处）。
 
 ### shader 代码必须遵守的约定
 
