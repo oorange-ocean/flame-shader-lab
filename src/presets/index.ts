@@ -16,6 +16,7 @@ const PRESET_ORDER = [
   "emberlight_single_pass",
   "synastry_sdf_warp_collision",
   "sooty_smoke_plume",
+  "glass_flame",
   "void_darkness",
 ];
 

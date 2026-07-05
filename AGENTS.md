@@ -14,8 +14,10 @@ npm run build    # vite build + esbuild 打包 server
 
 | 路径 | 作用 |
 | --- | --- |
-| `src/presets/shaderPresets.ts` | 技术探索类 preset（shader 源码内嵌为字符串） |
-| `src/presets/productPresets.ts` | 产品口径类 preset |
+| `src/presets/shaders/` | 技术探索类 preset，每个 preset 一个文件（shader 源码内嵌为字符串） |
+| `src/presets/products/` | 产品口径类 preset，每个 preset 一个文件 |
+| `src/presets/shaderPresets.ts` | 聚合 `shaders/` 下所有 preset，导出 `SHADER_PRESETS` |
+| `src/presets/productPresets.ts` | 聚合 `products/` 下所有 preset，导出 `PRODUCT_PRESETS` |
 | `src/presets/index.ts` | `PRESET_ORDER` 控制 UI 展示顺序，漏注册会直接 throw |
 | `src/presets/types.ts` | `FlamePreset` 接口定义 |
 | `src/flameSystem.ts` | 业务数据层：12 星座焰色、6 日状态、参数→shader 适配 |
@@ -26,11 +28,12 @@ npm run build    # vite build + esbuild 打包 server
 
 ## 添加新 shader preset 的流程
 
-1. 在 `shaderPresets.ts`（探索类）或 `productPresets.ts`（产品类）加一个 `FlamePreset` 对象；
-2. 把 preset `id` 加进 `src/presets/index.ts` 的 `PRESET_ORDER`；
-3. 把 `id` 加进 `src/App.tsx` 的 tab 白名单，否则 UI 不显示：shader tab 用 `SHADER_LIBRARY_IDS`，合盘 tab 用 `SYNASTRY_PROTOTYPE_IDS`；
-4. 若要接入日状态/焰色系统，在 `flameSystem.ts` 的 `adaptMotionToShader` 里补一个 case（把语义参数映射到该 shader 的合理区间）并将 id 加入 `SHADER_ADAPTATION_IDS`；
-5. 填写 `description`（业务用途）、`technique`、`techTags`、`sourceLabel/sourceUrl`（如果改编自 Shadertoy 必须注明出处）。
+1. 在 `src/presets/shaders/`（探索类）或 `src/presets/products/`（产品类）下新建 `<preset_id>.ts`，导出一个 camelCase 命名的 `FlamePreset` 对象（如 `glass_flame.ts` 导出 `glassFlame`）；
+2. 在对应的聚合文件 `shaderPresets.ts` / `productPresets.ts` 里 import 并加入数组；
+3. 把 preset `id` 加进 `src/presets/index.ts` 的 `PRESET_ORDER`；
+4. 把 `id` 加进 `src/App.tsx` 的 tab 白名单，否则 UI 不显示：shader tab 用 `SHADER_LIBRARY_IDS`，合盘 tab 用 `SYNASTRY_PROTOTYPE_IDS`；
+5. 若要接入日状态/焰色系统，在 `flameSystem.ts` 的 `adaptMotionToShader` 里补一个 case（把语义参数映射到该 shader 的合理区间）并将 id 加入 `SHADER_ADAPTATION_IDS`；
+6. 填写 `description`（业务用途）、`technique`、`techTags`、`sourceLabel/sourceUrl`（如果改编自 Shadertoy 必须注明出处）。
 
 ### shader 代码必须遵守的约定
 
@@ -41,6 +44,7 @@ npm run build    # vite build + esbuild 打包 server
 - **统一业务 uniform**（7 个，所有 preset 必须支持）：`u_speed`、`u_turbulence`、`u_color_inner`、`u_color_outer`、`u_wind`、`u_scale`、`u_intensity`。颜色写死在 shader 里是错误的——颜色必须来自 uniform，否则焰色系统无法驱动。
 - **不要直接用 `tanh()`**（部分 WebGL1 驱动大输入 NaN），复制仓库里现成的 `safeTanh`。
 - **性能预算**（移动端 web）：raymarch ≤ 128 步（现有 preset 都在 50 上下）；每步 noise 求值尽量 ≤ 4；FBM ≤ 4 octave；每像素总迭代 ≤ 1000。
+- **渲染分辨率**：`ShaderCanvas` 默认按 CSS 像素渲染（`maxPixelRatio=1`，与 Shadertoy 一致）。不要改回跟随 `devicePixelRatio`——Retina 屏上像素量 ×4，帧率直接掉到 1/4，而火焰这类软发光体在 1x 下几乎看不出差别。
 - 多 pass 效果用 `renderPasses` 字段（参考 `emberlight_single_pass`），feedback 用 `inputs: [{ channel: 0, source: "self" }]`。
 
 ## 验证方式

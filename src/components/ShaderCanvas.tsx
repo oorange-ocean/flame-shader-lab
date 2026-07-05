@@ -17,6 +17,12 @@ interface ShaderCanvasProps {
   paused?: boolean;
   transparent?: boolean;
   timeOffset?: number;
+  /**
+   * 渲染分辨率相对 CSS 像素的上限倍率。Shadertoy 按 CSS 像素渲染（相当于 1），
+   * Retina 屏如果跟随 devicePixelRatio=2 会让像素量翻 4 倍，帧率直接掉到 1/4。
+   * 火焰是软发光体，放大到物理像素几乎看不出差别，默认对齐 Shadertoy。
+   */
+  maxPixelRatio?: number;
   className?: string;
   onCompileError?: (error: string | null) => void;
   onCompileSuccess?: () => void;
@@ -118,6 +124,25 @@ const createShadertoyNoiseTexture = (gl: WebGLRenderingContext) => {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
   gl.bindTexture(gl.TEXTURE_2D, null);
   return texture;
+};
+
+// getUniformLocation 是字符串查表，每帧对每个 program 调 25+ 次不划算，缓存起来
+const uniformLocationCache = new WeakMap<WebGLProgram, Map<string, WebGLUniformLocation | null>>();
+
+const getCachedUniformLocation = (
+  gl: WebGLRenderingContext,
+  program: WebGLProgram,
+  name: string,
+): WebGLUniformLocation | null => {
+  let cache = uniformLocationCache.get(program);
+  if (!cache) {
+    cache = new Map();
+    uniformLocationCache.set(program, cache);
+  }
+  if (!cache.has(name)) {
+    cache.set(name, gl.getUniformLocation(program, name));
+  }
+  return cache.get(name) ?? null;
 };
 
 const hexToRgbVec3 = (hex: string): [number, number, number] => {
@@ -283,6 +308,7 @@ export default function ShaderCanvas({
   paused = false,
   transparent = false,
   timeOffset = 0,
+  maxPixelRatio = 1,
   className = "",
   onCompileError,
   onCompileSuccess,
@@ -334,8 +360,10 @@ export default function ShaderCanvas({
 
     let gl = glRef.current;
     if (!gl) {
-      gl = (canvas.getContext("webgl", { alpha: true, depth: false, antialias: true }) ||
-        canvas.getContext("experimental-webgl", { alpha: true, depth: false, antialias: true })) as WebGLRenderingContext | null;
+      // 全屏三角形没有几何边缘，MSAA 完全无效但会让默认帧缓冲多一次 resolve，关掉
+      const contextOptions = { alpha: true, depth: false, antialias: false, powerPreference: "high-performance" as const };
+      gl = (canvas.getContext("webgl", contextOptions) ||
+        canvas.getContext("experimental-webgl", contextOptions)) as WebGLRenderingContext | null;
       if (!gl) {
         onCompileError?.("WebGL context not supported in this browser.");
         return;
@@ -385,13 +413,15 @@ export default function ShaderCanvas({
     const container = containerRef.current;
     if (!canvas || !container) return;
 
+    const pixelRatio = Math.min(window.devicePixelRatio || 1, maxPixelRatio);
+
     const resizeObserver = new ResizeObserver((entries) => {
       const gl = glRef.current;
       if (!gl) return;
       for (const entry of entries) {
         const { width, height } = entry.contentRect;
-        const displayWidth = Math.max(1, Math.round(width * window.devicePixelRatio));
-        const displayHeight = Math.max(1, Math.round(height * window.devicePixelRatio));
+        const displayWidth = Math.max(1, Math.round(width * pixelRatio));
+        const displayHeight = Math.max(1, Math.round(height * pixelRatio));
         if (canvas.width !== displayWidth || canvas.height !== displayHeight) {
           canvas.width = displayWidth;
           canvas.height = displayHeight;
@@ -427,9 +457,14 @@ export default function ShaderCanvas({
       return buffer;
     };
 
+    const attribLocationCache = new WeakMap<WebGLProgram, number>();
     const bindVertexBuffer = (gl: WebGLRenderingContext, program: WebGLProgram) => {
       if (!ensureVertexBuffer(gl)) return;
-      const positionLocation = gl.getAttribLocation(program, "position");
+      let positionLocation = attribLocationCache.get(program);
+      if (positionLocation === undefined) {
+        positionLocation = gl.getAttribLocation(program, "position");
+        attribLocationCache.set(program, positionLocation);
+      }
       if (positionLocation !== -1) {
         gl.enableVertexAttribArray(positionLocation);
         gl.vertexAttribPointer(positionLocation, 2, gl.FLOAT, false, 0, 0);
@@ -444,19 +479,19 @@ export default function ShaderCanvas({
       const now = new Date();
       const secondsSinceMidnight = now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds() + now.getMilliseconds() / 1000;
 
-      const resolutionLocation = gl.getUniformLocation(program, "u_resolution");
-      const timeLocation = gl.getUniformLocation(program, "u_time");
-      const mouseLocation = gl.getUniformLocation(program, "u_mouse");
-      const shadertoyResolutionLocation = gl.getUniformLocation(program, "iResolution");
-      const shadertoyTimeLocation = gl.getUniformLocation(program, "iTime");
-      const shadertoyTimeDeltaLocation = gl.getUniformLocation(program, "iTimeDelta");
-      const shadertoyFrameRateLocation = gl.getUniformLocation(program, "iFrameRate");
-      const shadertoyFrameLocation = gl.getUniformLocation(program, "iFrame");
-      const shadertoyMouseLocation = gl.getUniformLocation(program, "iMouse");
-      const shadertoyChannelResolutionLocation = gl.getUniformLocation(program, "iChannelResolution");
-      const shadertoyChannelTimeLocation = gl.getUniformLocation(program, "iChannelTime");
-      const shadertoyDateLocation = gl.getUniformLocation(program, "iDate");
-      const shadertoySampleRateLocation = gl.getUniformLocation(program, "iSampleRate");
+      const resolutionLocation = getCachedUniformLocation(gl, program, "u_resolution");
+      const timeLocation = getCachedUniformLocation(gl, program, "u_time");
+      const mouseLocation = getCachedUniformLocation(gl, program, "u_mouse");
+      const shadertoyResolutionLocation = getCachedUniformLocation(gl, program, "iResolution");
+      const shadertoyTimeLocation = getCachedUniformLocation(gl, program, "iTime");
+      const shadertoyTimeDeltaLocation = getCachedUniformLocation(gl, program, "iTimeDelta");
+      const shadertoyFrameRateLocation = getCachedUniformLocation(gl, program, "iFrameRate");
+      const shadertoyFrameLocation = getCachedUniformLocation(gl, program, "iFrame");
+      const shadertoyMouseLocation = getCachedUniformLocation(gl, program, "iMouse");
+      const shadertoyChannelResolutionLocation = getCachedUniformLocation(gl, program, "iChannelResolution");
+      const shadertoyChannelTimeLocation = getCachedUniformLocation(gl, program, "iChannelTime");
+      const shadertoyDateLocation = getCachedUniformLocation(gl, program, "iDate");
+      const shadertoySampleRateLocation = getCachedUniformLocation(gl, program, "iSampleRate");
 
       if (resolutionLocation) gl.uniform2f(resolutionLocation, canvas.width, canvas.height);
       if (timeLocation) gl.uniform1f(timeLocation, time);
@@ -487,13 +522,13 @@ export default function ShaderCanvas({
       }
       if (shadertoySampleRateLocation) gl.uniform1f(shadertoySampleRateLocation, 44100);
 
-      const speedLoc = gl.getUniformLocation(program, "u_speed");
-      const turbLoc = gl.getUniformLocation(program, "u_turbulence");
-      const colorInnerLoc = gl.getUniformLocation(program, "u_color_inner");
-      const colorOuterLoc = gl.getUniformLocation(program, "u_color_outer");
-      const windLoc = gl.getUniformLocation(program, "u_wind");
-      const scaleLoc = gl.getUniformLocation(program, "u_scale");
-      const intensityLoc = gl.getUniformLocation(program, "u_intensity");
+      const speedLoc = getCachedUniformLocation(gl, program, "u_speed");
+      const turbLoc = getCachedUniformLocation(gl, program, "u_turbulence");
+      const colorInnerLoc = getCachedUniformLocation(gl, program, "u_color_inner");
+      const colorOuterLoc = getCachedUniformLocation(gl, program, "u_color_outer");
+      const windLoc = getCachedUniformLocation(gl, program, "u_wind");
+      const scaleLoc = getCachedUniformLocation(gl, program, "u_scale");
+      const intensityLoc = getCachedUniformLocation(gl, program, "u_intensity");
 
       if (speedLoc) gl.uniform1f(speedLoc, params.speed);
       if (turbLoc) gl.uniform1f(turbLoc, params.turbulence);
@@ -505,7 +540,7 @@ export default function ShaderCanvas({
     };
 
     const bindTextureToChannel = (gl: WebGLRenderingContext, program: WebGLProgram, channel: number, texture: WebGLTexture | null) => {
-      const location = gl.getUniformLocation(program, `iChannel${channel}`);
+      const location = getCachedUniformLocation(gl, program, `iChannel${channel}`);
       if (!location || !texture) return;
       gl.activeTexture(gl.TEXTURE0 + channel);
       gl.bindTexture(gl.TEXTURE_2D, texture);
@@ -585,22 +620,8 @@ export default function ShaderCanvas({
       }
 
       if (gl) {
-        const rect = container.getBoundingClientRect();
-        const targetWidth = Math.max(1, Math.round(rect.width * window.devicePixelRatio));
-        const targetHeight = Math.max(1, Math.round(rect.height * window.devicePixelRatio));
-        if (canvas.width !== targetWidth || canvas.height !== targetHeight) {
-          canvas.width = targetWidth;
-          canvas.height = targetHeight;
-          gl.viewport(0, 0, canvas.width, canvas.height);
-          const runtime = multiPassRef.current;
-          if (runtime) {
-            runtime.targets.forEach((target) => deleteTarget(gl, target));
-            runtime.targets.clear();
-            runtime.width = 0;
-            runtime.height = 0;
-          }
-        }
-
+        // 画布尺寸同步完全交给 ResizeObserver（它在 observe 时也会立即触发一次），
+        // 不要在每帧调 getBoundingClientRect —— 会强制同步布局，本身就是性能损耗
         const runtime = multiPassRef.current;
         if (runtime) {
           ensureMultiPassTargets(gl, runtime);
@@ -646,7 +667,7 @@ export default function ShaderCanvas({
         cancelAnimationFrame(animationFrameRef.current);
       }
     };
-  }, [onFpsChange, timeOffset]);
+  }, [onFpsChange, timeOffset, maxPixelRatio]);
 
   useEffect(() => {
     return () => {
