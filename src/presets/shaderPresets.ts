@@ -1,0 +1,770 @@
+import type { FlamePreset } from "./types";
+
+export const SHADER_PRESETS: FlamePreset[] = [
+  {
+      id: "natal_red_gold",
+      name: "本命之焰 · 赤金",
+      nameEn: "Natal Red-Gold",
+      category: "natal",
+      description: "单通道 Raymarching 体积火焰。用于验证焰色、状态参数和源码编辑是否能稳定驱动同一套基础火焰结构。",
+      technique: "Raymarching",
+      sourceLabel: "Shadertoy: 3XXSWS",
+      sourceUrl: "https://www.shadertoy.com/view/3XXSWS",
+      parameters: {
+        speed: 1.2,
+        turbulence: 0.6,
+        colorInner: "#ffd700",
+        colorOuter: "#ff4500",
+        wind: 0.0,
+        scale: 1.1,
+        intensity: 1.2,
+      },
+      shaderCode: `precision mediump float;
+  uniform vec2 u_resolution;
+  uniform float u_time;
+  uniform vec2 u_mouse;
+  
+  uniform float u_speed;
+  uniform float u_turbulence;
+  uniform vec3 u_color_inner;
+  uniform vec3 u_color_outer;
+  uniform float u_wind;
+  uniform float u_scale;
+  uniform float u_intensity;
+  
+  vec4 safe_tanh(vec4 x) {
+      vec4 cx = clamp(x, 0.0, 10.0);
+      vec4 e2 = exp(2.0 * cx);
+      return (e2 - 1.0) / (e2 + 1.0);
+  }
+  
+  void main() {
+      vec2 uv = (gl_FragCoord.xy * 2.0 - u_resolution.xy) / u_resolution.y;
+      float t = u_time * u_speed;
+      vec3 dir = normalize(vec3(uv, -1.5));
+      float z = 0.0;
+      float d = 0.0;
+      vec4 O = vec4(0.0);
+      
+      for (int i = 0; i < 45; i++) {
+          vec3 p = z * dir;
+          p.z += 5.0 + cos(t * 0.5) * 0.5;
+          p.y -= 0.6;
+          
+          float mAngle = (u_mouse.x - 0.5) * 3.14159;
+          float cosM = cos(mAngle); float sinM = sin(mAngle);
+          p.xz = mat2(cosM, -sinM, sinM, cosM) * p.xz;
+          
+          p *= (1.5 / max(u_scale, 0.1));
+          p.x -= u_wind * (p.y + 0.8) * 0.5;
+          
+          float twist = p.y * 0.5 + t;
+          float cosT = cos(twist); float sinT = sin(twist);
+          p.xz = mat2(cosT, -sinT, sinT, cosT) * p.xz;
+          
+          float expansion = max(p.y * 0.12 + 1.0, 0.1);
+          p.xz /= expansion;
+          
+          float freq = 2.0;
+          for (int j = 0; j < 4; j++) {
+              float f = freq * u_turbulence;
+              p += cos((p.yzx - vec3(t * 10.0, t, freq)) * f) / freq;
+              freq /= 0.6;
+          }
+          
+          d = 0.01 + abs(length(p.xz) + p.y * 0.3 - 0.5) / 7.0;
+          
+          vec4 xorCol = sin(z / 3.0 + vec4(7.0, 2.0, 3.0, 0.0)) + 1.1;
+          float colorRamp = clamp(dot(xorCol.rgb, vec3(0.333)) * 0.5, 0.0, 1.0);
+          float glow = 0.65 + dot(xorCol.rgb, vec3(0.333)) * 0.35;
+          vec3 col = mix(u_color_outer, u_color_inner, colorRamp);
+          
+          O += vec4(col * glow, xorCol.a) / d;
+          z += d;
+      }
+      
+      O = safe_tanh(O * u_intensity / 1000.0);
+      
+      vec2 normCoord = gl_FragCoord.xy / u_resolution.xy;
+      float edgeMask = smoothstep(0.0, 0.08, normCoord.x) * smoothstep(1.0, 0.92, normCoord.x) *
+                       smoothstep(0.0, 0.08, normCoord.y) * smoothstep(1.0, 0.92, normCoord.y);
+      
+      gl_FragColor = vec4(O.rgb * edgeMask, O.a * edgeMask);
+  }`,
+    },
+  {
+      id: "procedural_candle_flame",
+      name: "烛焰 · Shadertoy 纹理",
+      nameEn: "Procedural Candle Flame",
+      category: "fantasy",
+      description: "2D 噪声遮罩火焰。保留 iChannel0 噪声采样、蜡烛轮廓、固定三段色阶和蓝色边缘光，便于对照 Shadertoy 原始效果。",
+      technique: "2D Noise Mask",
+      sourceLabel: "Shadertoy: Candle Flame",
+      sourceUrl: "https://www.shadertoy.com/view/XsjBRm",
+      parameters: {
+        speed: 0.65,
+        turbulence: 0.55,
+        colorInner: "#fff2b8",
+        colorOuter: "#ff6a18",
+        wind: 0.0,
+        scale: 1.05,
+        intensity: 1.0,
+      },
+      shaderCode: `precision mediump float;
+  uniform vec3 iResolution;
+  uniform float iTime;
+  uniform sampler2D iChannel0;
+  
+  const float pi = 3.14;
+  const float flameEdgeWidth = 0.1;
+  const float flameThinningFactor = 6.0;
+  const float flameRampCenter = 0.15;
+  const float flameBrightness = 2.25;
+  const float bgVignetteSize = 1.3;
+  const float bgJitterSpeed = 0.15;
+  const float bgJitterPower = 0.16;
+  const vec2 center = vec2(0.5, 0.5);
+  const vec2 bgOffset = vec2(0.0, -0.1);
+  const vec4 flameEdgeColor = vec4(0.0, 0.8, 1.0, 1.0);
+  
+  float circularVignette(in vec2 screenUV, in vec2 offset, in float scale)
+  {
+      return 1.0 - (length(screenUV - offset - center) / 0.5) / scale;
+  }
+  
+  float circularVignette(in vec2 screenUV)
+  {
+      return circularVignette(screenUV, vec2(0.0), 1.0);
+  }
+  
+  void mainImage(out vec4 fragColor, in vec2 fragCoord)
+  {
+      vec2 screenUV = fragCoord.xy / iResolution.xy;
+      vec2 flameUV1 = screenUV / 9.25 + iTime * vec2(-0.06, -0.27);
+      vec2 flameUV2 = screenUV / 8.0 + iTime * vec2(-0.03, -0.21) + center;
+      float bgJitterTime = iTime * bgJitterSpeed;
+  
+      vec2 bgJitter = vec2(
+          texture2D(iChannel0, vec2(bgJitterTime, 0.0)).r - 0.5,
+          texture2D(iChannel0, vec2(0.0, bgJitterTime)).r - 0.5
+      );
+  
+      float bgScale = 1.0 + bgJitterPower / 2.0 - (bgJitter.x + 0.5) * bgJitterPower;
+  
+      vec4 bgColor = mix(
+          vec4(0.0, 0.0, 0.05, 1.0),
+          vec4(0.35, 0.21, 0.15, 1.0),
+          circularVignette(
+              screenUV,
+              bgJitter * bgJitterPower + bgOffset,
+              bgScale * bgVignetteSize
+          )
+      );
+  
+      float fade = texture2D(iChannel0, flameUV1).r * texture2D(iChannel0, flameUV2).r;
+      fade = clamp(fade + (1.0 - screenUV.y) * 0.8, 0.0, 1.0);
+  
+      if (abs(screenUV.x - 0.5) > 0.5 / flameThinningFactor)
+      {
+          fragColor = bgColor;
+          return;
+      }
+      else
+      {
+          fade *= cos((screenUV.x - 0.5) * pi * flameThinningFactor);
+      }
+  
+      if (screenUV.y < 0.5)
+      {
+          fade *= circularVignette(screenUV);
+      }
+      else
+      {
+          fade *= 1.0 - abs(screenUV.x - center.x) / 0.5;
+      }
+  
+      vec4 flameColor;
+      float rampCenter = flameRampCenter + bgJitter.x * 0.1;
+  
+      if (screenUV.y < rampCenter)
+      {
+          flameColor = mix(vec4(0.4, 0.4, 1.0, 1.0), vec4(1.0, 0.25, 0.05, 1.0), screenUV.y / rampCenter);
+      }
+      else
+      {
+          flameColor = mix(vec4(1.0, 0.25, 0.05, 1.0), vec4(1.0, 1.0, 0.8, 1.0), (screenUV.y - rampCenter) / (1.0 - rampCenter));
+      }
+  
+      float clampVal = screenUV.y;
+      if (fade < clampVal)
+      {
+          fragColor = bgColor;
+          return;
+      }
+      else if (fade < clampVal + flameEdgeWidth)
+      {
+          fade = (fade - clampVal) / flameEdgeWidth;
+          flameColor = mix(flameEdgeColor, flameColor, fade);
+      }
+      else
+      {
+          fade = 1.0;
+      }
+  
+      flameColor *= flameBrightness * fade;
+      flameColor.a = fade;
+      fragColor = bgColor + flameColor;
+  }
+  
+  void main()
+  {
+      mainImage(gl_FragColor, gl_FragCoord.xy);
+  }`,
+    },
+  {
+      id: "volumetric_core_column",
+      name: "体积火焰 · 熔核烟柱",
+      nameEn: "Volumetric Core Column",
+      category: "fantasy",
+      description: "Raymarching + simplex noise 的体积火焰实验。用于观察密度噪声、内部空洞、拖拽旋转和高亮区域的性能成本。",
+      technique: "Raymarching",
+      sourceLabel: "Shadertoy: WcK3Rt",
+      sourceUrl: "https://www.shadertoy.com/view/WcK3Rt",
+      parameters: {
+        speed: 0.8,
+        turbulence: 0.75,
+        colorInner: "#fff3a0",
+        colorOuter: "#ff4a12",
+        wind: 0.0,
+        scale: 1.05,
+        intensity: 1.05,
+      },
+      shaderCode: `precision mediump float;
+  uniform vec2 u_resolution;
+  uniform float u_time;
+  uniform vec2 u_mouse;
+  
+  uniform float u_speed;
+  uniform float u_turbulence;
+  uniform vec3 u_color_inner;
+  uniform vec3 u_color_outer;
+  uniform float u_wind;
+  uniform float u_scale;
+  uniform float u_intensity;
+  
+  mat2 rotate2d(float a) {
+      float c = cos(a);
+      float s = sin(a);
+      return mat2(c, -s, s, c);
+  }
+  
+  vec2 hash(vec2 p) {
+      p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)));
+      return -1.0 + 2.0 * fract(sin(p) * 43758.5453123);
+  }
+  
+  float noise(vec2 p) {
+      const float K1 = 0.366025404;
+      const float K2 = 0.211324865;
+  
+      vec2 i = floor(p + (p.x + p.y) * K1);
+      vec2 a = p - i + (i.x + i.y) * K2;
+      vec2 o = (a.x > a.y) ? vec2(1.0, 0.0) : vec2(0.0, 1.0);
+      vec2 b = a - o + K2;
+      vec2 c = a - 1.0 + 2.0 * K2;
+  
+      vec3 h = max(0.5 - vec3(dot(a, a), dot(b, b), dot(c, c)), 0.0);
+      vec3 n = h * h * h * h * vec3(
+          dot(a, hash(i)),
+          dot(b, hash(i + o)),
+          dot(c, hash(i + 1.0))
+      );
+  
+      return dot(n, vec3(70.0));
+  }
+  
+  float blendedNoise(vec3 p, float t) {
+      float scale = mix(0.25, 0.55, clamp(u_turbulence, 0.0, 1.5));
+      vec3 q1 = p;
+      vec3 q2 = p;
+      q1.y -= t * 8.0;
+      q2.z += t * 8.0;
+      return (noise(q1.xy * scale) + noise(q2.xz * scale)) * 0.5;
+  }
+  
+  float flameMap(vec3 p) {
+      float radius = 1.75 / max(u_scale, 0.2);
+      float height = 8.5;
+      p.xy += vec2(u_wind * p.y * 0.25, 2.0);
+  
+      vec3 dir = p;
+      float liftMask = smoothstep(-4.0, 1.0, p.y) * 0.42 + 0.08;
+      float n = blendedNoise(p, u_time * u_speed) * liftMask;
+      p += n * dir;
+  
+      float sphere = length(p) - radius;
+      float column = length(p.xz);
+      column -= (1.0 - smoothstep(0.0, height, p.y)) * radius;
+      column = max(column, p.y - height);
+      column = max(column, -p.y);
+  
+      return min(sphere, column);
+  }
+  
+  vec3 safeTanh(vec3 x) {
+      vec3 cx = clamp(x, 0.0, 10.0);
+      vec3 e2 = exp(2.0 * cx);
+      return (e2 - 1.0) / (e2 + 1.0);
+  }
+  
+  void main() {
+      vec2 uv = (gl_FragCoord.xy * 2.0 - u_resolution.xy) / u_resolution.y;
+      vec2 mouse = (u_mouse * 2.0 - 1.0) * vec2(1.4, 0.8);
+      float t = u_time * u_speed;
+  
+      vec3 ro = vec3(0.0, 0.0, -10.0);
+      vec3 rd = normalize(vec3(uv, 1.0));
+      float z = 0.0;
+      float acc = 0.0;
+      vec3 p = ro;
+  
+      for (int i = 0; i < 52; i++) {
+          p = ro + rd * z;
+          p.xz = rotate2d(mouse.x + sin(t * 0.25) * 0.12) * p.xz;
+          p.yz = rotate2d(mouse.y * 0.55) * p.yz;
+  
+          float d = flameMap(p);
+          d = 0.04 + abs(d) * 0.25;
+          acc += 0.1 / d;
+          z += d;
+          if (z > 80.0) {
+              break;
+          }
+      }
+  
+      float glow = pow(acc, 2.0) / max(z * 85.0, 1.0);
+      float heat = clamp(glow * 7.0 + p.y * 0.08, 0.0, 1.0);
+      vec3 ramp = mix(u_color_outer, u_color_inner, heat);
+      vec3 ember = vec3(1.0, 0.2, 0.04) * smoothstep(0.25, 1.0, glow);
+      vec3 color = safeTanh((ramp + ember) * glow * 2.2 * u_intensity);
+  
+      vec2 screenUV = gl_FragCoord.xy / u_resolution.xy;
+      float edgeMask = smoothstep(0.0, 0.08, screenUV.x) * (1.0 - smoothstep(0.92, 1.0, screenUV.x)) *
+                       smoothstep(0.0, 0.08, screenUV.y) * (1.0 - smoothstep(0.92, 1.0, screenUV.y));
+  
+      gl_FragColor = vec4(color * edgeMask, edgeMask);
+  }`,
+    },
+  {
+      id: "emberlight_single_pass",
+      name: "余烬光幕 · Emberlight 2",
+      nameEn: "Emberlight 2 Multi-pass",
+      category: "fantasy",
+      description: "按已取得源码接入 Common、Buffer B、Image 与 Sound 记录。平台会用 Buffer B 的上一帧反馈生成火焰主体，再补一层扰动和 bloom 后交给 Image pass 合成；Sound 已保存但暂未播放。",
+      technique: "Multi-pass",
+      sourceLabel: "Shadertoy: w3lSR8",
+      sourceUrl: "https://www.shadertoy.com/view/w3lSR8",
+      commonCode: `
+  float hash(vec2 p)
+  {
+      return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
+  }
+  
+  float perlinNoise(vec2 st)
+  {
+      vec2 i = floor(st);
+      vec2 f = fract(st);
+      vec2 u = f * f * (3.0 - 2.0 * f);
+  
+      return mix(
+          mix(hash(i + vec2(0.0, 0.0)), hash(i + vec2(1.0, 0.0)), u.x),
+          mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x),
+          u.y
+      );
+  }
+  
+  float fbm(vec2 st) {
+      float value = 0.0;
+      float amplitude = 0.5;
+      float frequency = 1.0;
+  
+      for(int i = 0; i < 3; i++) {
+          value += amplitude * perlinNoise(st * frequency);
+          frequency *= 2.0;
+          amplitude *= 0.5;
+      }
+      return value;
+  }
+  `,
+      renderPasses: [
+        {
+          id: "emberlight_buffer_b",
+          name: "Buffer B / Feedback Flame",
+          type: "buffer",
+          inputs: [{ channel: 0, source: "self" }],
+          code: `
+  const float PI                   = 3.14159265359;
+  const float TWO_PI               = 6.28318530718;
+  const int   NUM_PARTICLES        = 39;
+  const float PARTICLE_SCALE       = 0.9;
+  const float FEEDBACK_MIX_FACTOR  = .9330;
+  const float VISCOSITY_FALLOFF    = 30.0;
+  
+  void mainImage(out vec4 O, in vec2 C)
+  {
+      vec2  uv = (C / iResolution.xy) * 2.0 - 1.0;
+      uv.x    *= iResolution.x / iResolution.y;
+      float t  = iTime * 0.95;
+  
+      vec3 col = vec3(0.0);
+  
+      const float Y_CULL_THRESHOLD = 1.5;
+  
+      for (int i = 0; i < NUM_PARTICLES; ++i)
+      {
+          float id   = float(i) / float(NUM_PARTICLES);
+          float seed = float(i) * 123.1;
+          float pt   = fract(t + id);
+  
+          bool typeA = fract(sin(seed) * 43758.5453123) <
+                       perlinNoise(vec2(seed, t));
+  
+          float startX;
+          float startY = -1.2;
+          float ySpeed;
+  
+          if (typeA)
+          {
+              startX = -0.15 +
+                       0.03 * cos(id * TWO_PI + pt * (16.0 *
+                       perlinNoise(vec2(t, id)))) +
+                       0.3149 * perlinNoise(vec2(seed, t));
+  
+              ySpeed = 0.7 + 0.9 * abs(sin(id * PI + t));
+          }
+          else
+          {
+              startX = 0.08 * sin(id * TWO_PI + pt * 5.0) +
+                       0.313 * perlinNoise(vec2(seed, t));
+  
+              ySpeed = 1.3 + 0.96 *
+                       abs(cos(id * PI + t * 0.2) + 0.5);
+          }
+  
+          float yOffset = pt * ySpeed;
+          vec2  pos     = vec2(startX, startY + yOffset) *
+                          PARTICLE_SCALE;
+  
+          if (pos.y > Y_CULL_THRESHOLD) continue;
+  
+          vec3 baseCol = mix(vec3(0.1, 0.3, 0.9),
+                             vec3(1.0, 0.5, 0.0), id);
+  
+          float d    = length(uv - pos);
+          float visc = exp(-d * (2.0 + VISCOSITY_FALLOFF *
+                                (0.1 + (1.353 - abs(pos.y)) /
+                                2.8 + pow(pt, 4.0))));
+  
+          float fade = smoothstep(0.1, 0.40, pt * d);
+  
+          baseCol = baseCol * fade + baseCol / 6.0 + fade * 3.0;
+          col    += baseCol * visc;
+      }
+  
+      O = vec4(col, 1.0);
+  
+      float vign = pow(length(uv * 0.5), 1.0) * 0.0009118817;
+      O.rgb += vign;
+  
+      float lum = length(O.rgb);
+      vec3 tm  = mix(O.rgb / 1.5199187, sqrt(sqrt(O.rgb)),
+                     smoothstep(0.0, 1.9, lum));
+      O.rgb   = (tm + O.rgb) * 0.4;
+  
+      lum = length(O.rgb);
+      tm  = mix(O.rgb / 1.399187, sqrt(sqrt(O.rgb)),
+                smoothstep(0.1, 0.5, lum));
+      O.rgb += tm;
+  
+      O.a = 1.0 - O.g / 5.0;
+  
+      vec4 prev = clamp(texture(iChannel0,
+                     0.9997*C.xy / iResolution.xy), 0., .8);
+  
+      O.rgb = clamp(O.rgb * 1.98 + prev.rgb * pow(length(prev.rgb) * 0.54, 0.5) * FEEDBACK_MIX_FACTOR, 0.0, 1.2);
+  }
+  `,
+        },
+        {
+          id: "emberlight_distortion",
+          name: "Buffer B / Distortion",
+          type: "buffer",
+          inputs: [{ channel: 0, source: "self" }],
+          code: `
+  void mainImage(out vec4 O, in vec2 C) {
+      vec2 st = C / iResolution.xy;
+      vec2 uv = st * 2.0 - 1.0;
+      float t = iTime * u_speed;
+  
+      vec2 prev = texture(iChannel0, st).rg - 0.5;
+      vec2 flow = vec2(
+          fbm(uv * 2.5 + vec2(t * 0.22, -t * 0.42)),
+          fbm(uv * 2.5 + vec2(8.1 - t * 0.18, t * 0.36))
+      ) - 0.5;
+  
+      vec2 velocity = mix(prev * 0.96, flow * 0.22, 0.18 + u_turbulence * 0.04);
+      O = vec4(velocity + 0.5, 0.0, 1.0);
+  }
+  `,
+        },
+        {
+          id: "emberlight_bloom",
+          name: "Buffer C / Bloom",
+          type: "buffer",
+          inputs: [
+            { channel: 0, source: "buffer", passId: "emberlight_buffer_b" },
+            { channel: 1, source: "self" },
+          ],
+          code: `
+  void mainImage(out vec4 O, in vec2 C) {
+      vec2 st = C / iResolution.xy;
+      vec2 px = 1.0 / iResolution.xy;
+      vec3 glow = vec3(0.0);
+  
+      glow += texture(iChannel0, st).rgb * 0.34;
+      glow += texture(iChannel0, st + px * vec2(3.0, 0.0)).rgb * 0.12;
+      glow += texture(iChannel0, st - px * vec2(3.0, 0.0)).rgb * 0.12;
+      glow += texture(iChannel0, st + px * vec2(0.0, 3.0)).rgb * 0.12;
+      glow += texture(iChannel0, st - px * vec2(0.0, 3.0)).rgb * 0.12;
+      glow += texture(iChannel0, st + px * vec2(5.0, 5.0)).rgb * 0.045;
+      glow += texture(iChannel0, st + px * vec2(-5.0, 5.0)).rgb * 0.045;
+      glow += texture(iChannel0, st + px * vec2(5.0, -5.0)).rgb * 0.045;
+      glow += texture(iChannel0, st + px * vec2(-5.0, -5.0)).rgb * 0.045;
+  
+      vec3 prev = texture(iChannel1, st).rgb;
+      O = vec4(mix(prev * 0.92, glow, 0.35), 1.0);
+  }
+  `,
+        },
+        {
+          id: "emberlight_image",
+          name: "Image / Composite",
+          type: "image",
+          inputs: [
+            { channel: 0, source: "buffer", passId: "emberlight_buffer_b" },
+            { channel: 1, source: "buffer", passId: "emberlight_distortion" },
+            { channel: 2, source: "buffer", passId: "emberlight_bloom" },
+          ],
+          code: `
+  float h(float n){return fract(sin(n)*43758.5453);}
+  float n1(float t){float i=floor(t*501.043434);float f=fract(t*501.043434);return mix(h(i),h(i+1.),f*f*(3.-2.*f));}
+  float h2(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
+  void mainImage(out vec4 O, in vec2 C) {
+      vec2 st = C / iResolution.xy;
+      vec3 bloom = texture(iChannel2, st).rgb;
+      vec2 uv = st * 2.0 - 1.0;
+      uv.x *= iResolution.x / iResolution.y;
+      float panelB = -1.0, panelT = -0.85;
+      bool panel = uv.y < panelT && uv.y >= panelB;
+  
+      float noiseVal = fbm(uv * 2.0 + iTime * 0.5);
+      vec2 shift = (texture(iChannel1, st).rg + (noiseVal * 0.02)) * 0.009;
+      vec3 flame = texture(iChannel0, st + shift).rgb;
+      vec3 baseCol = vec3(0.94);
+      vec3 col = flame + bloom * 12.0;
+  
+      if (panel) {
+          col = baseCol;
+          float delay = 0.5, t = max(iTime - delay, 0.0);
+          float dist = distance(vec2(uv.x, uv.y * 1.5), vec2(0.0, panelT));
+          float br = log(1.0 + t) * 0.2;
+          float be = smoothstep(br, br + 0.2, dist);
+          float localY = (uv.y - panelB) / (panelT - panelB);
+          float vf = smoothstep(0.1, 1.0, localY);
+          float bp = (1.0 - be) * vf;
+  
+          if (bp > 0.0) {
+              if (bp < 0.3) {
+                  col = mix(baseCol, vec3(1.0, 0.2, 0.0), smoothstep(0.0, 0.3, bp));
+              } else if (bp < 0.6) {
+                  col = mix(vec3(1.0, 0.2, 0.0), vec3(0.0), smoothstep(0.3, 0.6, bp));
+              } else {
+                  col = mix(vec3(0.0), flame, smoothstep(0.6, 1.0, bp));
+              }
+              float charNoise = step(0.85, h2(floor(uv * 250.0 + iTime * 2.0)));
+              col = mix(col, flame, charNoise * smoothstep(0.7, 1.0, bp));
+          }
+      }
+  
+      O = vec4(col, 1.0);
+  }
+  `,
+        },
+      ],
+      soundCode: `
+  float hash(float n) {
+      return fract(sin(n) * 43758.5453123);
+  }
+  
+  float smoothNoise(float t) {
+      float i = floor(t * 501.043434);
+      float f = fract(t * 501.043434);
+      float a = hash(i);
+      float b = hash(i + 1.0);
+      return mix(a, b, smoothstep(0.0, 1.0, f));
+  }
+  
+  vec2 mainSound(int samp, float time) {
+      float crackleFreq = 20.0;
+      float t = time * crackleFreq;
+  
+      float trigger = step(0.85, hash(floor(t)));
+      float decay = exp((-40.0 - 60.0 * smoothNoise(t)) * fract(t));
+      float volume = smoothNoise(t) * pow(hash(floor(t) * 100.37) / 1.5, 2.0);
+      float crackle = (hash(t * 123.45) - 0.5) * trigger * decay * volume * 0.62;
+  
+      return vec2(crackle);
+  }
+  `,
+      parameters: {
+        speed: 0.95,
+        turbulence: 0.85,
+        colorInner: "#fff4c2",
+        colorOuter: "#ff4f18",
+        wind: 0.08,
+        scale: 1.0,
+        intensity: 1.15,
+      },
+      shaderCode: `precision mediump float;
+  uniform vec2 u_resolution;
+  uniform float u_time;
+  uniform vec2 u_mouse;
+  
+  uniform float u_speed;
+  uniform float u_turbulence;
+  uniform vec3 u_color_inner;
+  uniform vec3 u_color_outer;
+  uniform float u_wind;
+  uniform float u_scale;
+  uniform float u_intensity;
+  
+  float hash(float n) {
+      return fract(sin(n) * 43758.5453);
+  }
+  
+  float hash2(vec2 p) {
+      return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
+  }
+  
+  float noise(vec2 st) {
+      vec2 i = floor(st);
+      vec2 f = fract(st);
+      vec2 u = f * f * (3.0 - 2.0 * f);
+  
+      return mix(
+          mix(hash2(i + vec2(0.0, 0.0)), hash2(i + vec2(1.0, 0.0)), u.x),
+          mix(hash2(i + vec2(0.0, 1.0)), hash2(i + vec2(1.0, 1.0)), u.x),
+          u.y
+      );
+  }
+  
+  float fbm(vec2 st) {
+      float value = 0.0;
+      float amplitude = 0.5;
+      float frequency = 1.0;
+  
+      for (int i = 0; i < 4; i++) {
+          value += amplitude * noise(st * frequency);
+          frequency *= 2.0;
+          amplitude *= 0.5;
+      }
+  
+      return value;
+  }
+  
+  float emberParticle(vec2 uv, float id, float t) {
+      float seed = id * 123.1;
+      float life = fract(t * (0.16 + 0.05 * hash(seed)) + id * 0.031);
+      float sway = sin(life * 6.28318 + seed) * 0.12 + (hash(seed + 8.0) - 0.5) * 0.22;
+      vec2 pos = vec2(sway + u_wind * life * 0.28, -0.95 + life * 1.85);
+      float radius = mix(0.016, 0.045, hash(seed + 2.0)) * (1.0 - smoothstep(0.72, 1.0, life));
+      float d = length((uv - pos) / vec2(1.0, 1.45));
+      float spark = exp(-d * d / max(radius * radius, 0.0001));
+      spark *= smoothstep(0.0, 0.18, life) * (1.0 - smoothstep(0.78, 1.0, life));
+      spark *= step(0.42, hash(seed + floor(t * 2.0)));
+      return spark;
+  }
+  
+  void main() {
+      vec2 st = gl_FragCoord.xy / u_resolution.xy;
+      vec2 uv = st * 2.0 - 1.0;
+      uv.x *= u_resolution.x / u_resolution.y;
+  
+      float t = u_time * u_speed;
+      float scale = max(u_scale, 0.25);
+      vec2 p = uv;
+      p.x -= u_wind * (p.y + 0.9) * 0.26;
+  
+      float flow = fbm(vec2(p.x * 2.1, p.y * 1.15 - t * 1.35) * mix(1.5, 3.8, clamp(u_turbulence, 0.0, 1.5)));
+      float fine = fbm(vec2(p.x * 7.0 + flow * 2.0, p.y * 4.0 - t * 3.2));
+      float drift = sin(p.y * 4.8 + t * 1.7) * 0.08 + (flow - 0.5) * 0.22;
+  
+      float y = p.y + 1.02;
+      float heightMask = smoothstep(0.0, 0.18, y) * (1.0 - smoothstep(1.7, 2.05, y));
+      float width = (0.42 - y * 0.13 + flow * 0.09) * scale;
+      width = max(width, 0.045);
+  
+      float coreDistance = abs(p.x + drift) / width;
+      float body = exp(-coreDistance * coreDistance * 2.65) * heightMask;
+      float tongues = smoothstep(0.18, 0.95, fine + body * 0.32);
+      float edge = smoothstep(1.45, 0.25, coreDistance);
+      float density = clamp(body * (0.45 + tongues * 0.95) * edge, 0.0, 1.0);
+  
+      float hollow = smoothstep(0.52, 0.9, fbm(vec2(p.x * 5.2 + 7.0, p.y * 3.4 - t * 1.8)));
+      density *= mix(1.0, 0.58, hollow * smoothstep(0.25, 1.25, y));
+  
+      float heat = clamp(density * 1.15 + (1.0 - coreDistance) * 0.28 + y * 0.08, 0.0, 1.0);
+      vec3 flame = mix(u_color_outer, u_color_inner, heat);
+      flame += vec3(1.0, 0.24, 0.04) * pow(max(density, 0.0), 2.6);
+      flame *= density * 2.25;
+  
+      float bloom = pow(clamp(density, 0.0, 1.0), 2.0);
+      vec3 col = flame + mix(u_color_outer, u_color_inner, 0.45) * bloom * 0.42;
+  
+      float sparks = 0.0;
+      for (int i = 0; i < 34; i++) {
+          sparks += emberParticle(uv, float(i), t);
+      }
+      col += mix(u_color_outer, u_color_inner, 0.7) * sparks * 1.2;
+  
+      float panelB = -1.0;
+      float panelT = -0.86;
+      bool panel = uv.y < panelT && uv.y >= panelB;
+      if (panel) {
+          vec3 baseCol = vec3(0.94);
+          float delay = 0.5;
+          float burnTime = max(t - delay, 0.0);
+          float dist = distance(vec2(uv.x, uv.y * 1.5), vec2(0.0, panelT));
+          float burnRadius = log(1.0 + burnTime) * 0.2;
+          float burnEdge = smoothstep(burnRadius, burnRadius + 0.2, dist);
+          float localY = (uv.y - panelB) / (panelT - panelB);
+          float verticalFade = smoothstep(0.1, 1.0, localY);
+          float burnPower = (1.0 - burnEdge) * verticalFade;
+          col = mix(col, baseCol, 0.82);
+          if (burnPower > 0.0) {
+              vec3 burnCol = mix(baseCol, vec3(1.0, 0.2, 0.0), smoothstep(0.0, 0.3, burnPower));
+              burnCol = mix(burnCol, vec3(0.0), smoothstep(0.3, 0.6, burnPower));
+              burnCol = mix(burnCol, flame, smoothstep(0.6, 1.0, burnPower));
+              float charNoise = step(0.86, hash2(floor(uv * 250.0 + t * 2.0)));
+              col = mix(burnCol, flame, charNoise * smoothstep(0.7, 1.0, burnPower));
+          }
+      }
+  
+      vec3 bg = vec3(0.006, 0.008, 0.015) + u_color_outer * density * 0.08;
+      col = bg + col * u_intensity;
+  
+      float vignette = smoothstep(1.45, 0.15, length(uv * vec2(0.72, 0.95)));
+      gl_FragColor = vec4(col * vignette, 1.0);
+  }`,
+    }
+];
