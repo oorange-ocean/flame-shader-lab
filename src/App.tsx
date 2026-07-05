@@ -4,16 +4,13 @@ import { motion, AnimatePresence } from "motion/react";
 import {
   Flame,
   Save,
-  Heart,
   Sliders,
   Pause,
   Play,
   Plus,
-  Repeat,
   Trash2,
   ChevronRight,
   ChevronLeft,
-  Info,
   RotateCcw,
   Pencil,
   Copy,
@@ -25,28 +22,21 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import ShaderCanvas from "./components/ShaderCanvas";
-import EditorView from "./components/EditorView";
-import ReactionLab from "./components/ReactionLab";
 import { FLAME_PRESETS, FlamePreset } from "./presets";
-import { ReactionResult } from "./utils/astrology";
 import {
   FLAME_PALETTES,
-  FLAME_REACTIONS,
   FLAME_STATES,
   DEFAULT_FLAME_DESIGN_SYSTEM,
   ZODIAC_SIGNS,
   type FlameDesignSystem,
   type FlamePalette,
   type FlamePaletteRole,
-  type FlameReaction,
   type FlameState,
   type FlameStateId,
   applyFlamePalette,
-  applyFlameReaction,
   applyFlameState,
   makeShaderMotionMap,
   updatePaletteFromParams,
-  updateReactionFromParams,
   updateStateFromParams,
 } from "./flameSystem";
 
@@ -57,6 +47,20 @@ const scopedStorageKey = (key: string) => {
   const userId = localStorage.getItem(ACTIVE_USER_ID_KEY);
   return userId ? `${key}:${userId}` : key;
 };
+
+const normalizePaletteRole = (role: unknown): FlamePaletteRole => {
+  if (role === "今日偏移") return "今日偏移";
+  return "本命焰色";
+};
+
+const normalizeDesignSystem = (design?: Partial<FlameDesignSystem> | null): FlameDesignSystem => ({
+  version: design?.version ?? DEFAULT_FLAME_DESIGN_SYSTEM.version,
+  updatedAt: design?.updatedAt ?? DEFAULT_FLAME_DESIGN_SYSTEM.updatedAt,
+  palettes: Array.isArray(design?.palettes)
+    ? design.palettes.map((palette) => ({ ...palette, role: normalizePaletteRole(palette.role) }))
+    : DEFAULT_FLAME_DESIGN_SYSTEM.palettes,
+  states: Array.isArray(design?.states) ? design.states : DEFAULT_FLAME_DESIGN_SYSTEM.states,
+});
 
 // Helper functions to manage persistence of customized presets
 const getSavedParams = (presetId: string, defaultParams: FlamePreset["parameters"]): FlamePreset["parameters"] => {
@@ -94,74 +98,13 @@ const saveParams = (presetId: string, params: FlamePreset["parameters"]) => {
 };
 
 const getSavedShader = (presetId: string, defaultShader: string): string => {
-  if (SHADER_PROTOTYPE_IDS.has(presetId)) {
-    return defaultShader;
-  }
-
-  try {
-    const savedDict = localStorage.getItem(scopedStorageKey("flame_custom_shader_dict"));
-    if (savedDict) {
-      const dict = JSON.parse(savedDict);
-      if (dict[presetId]) {
-        if (
-          presetId === "procedural_candle_flame" &&
-          typeof dict[presetId] === "string" &&
-          dict[presetId].includes("flameUV1 = screenUV / 9.25 + iTime")
-        ) {
-          return defaultShader;
-        }
-        if (typeof dict[presetId] === "string" && dict[presetId].includes("col * xorCol.rgb")) {
-          return defaultShader;
-        }
-        return dict[presetId];
-      }
-    }
-  } catch (e) {
-    console.error("Failed to read custom shader from localStorage:", e);
-  }
+  void presetId;
   return defaultShader;
-};
-
-const saveShader = (presetId: string, shaderCode: string) => {
-  if (SHADER_PROTOTYPE_IDS.has(presetId)) {
-    return;
-  }
-
-  try {
-    const savedDict = localStorage.getItem(scopedStorageKey("flame_custom_shader_dict"));
-    const dict = savedDict ? JSON.parse(savedDict) : {};
-    dict[presetId] = shaderCode;
-    localStorage.setItem(scopedStorageKey("flame_custom_shader_dict"), JSON.stringify(dict));
-  } catch (e) {
-    console.error("Failed to save custom shader to localStorage:", e);
-  }
-};
-
-const removeSavedState = (presetId: string) => {
-  try {
-    const savedParamsKey = scopedStorageKey("flame_custom_params_dict");
-    const savedParams = localStorage.getItem(savedParamsKey);
-    if (savedParams) {
-      const dict = JSON.parse(savedParams);
-      delete dict[presetId];
-      localStorage.setItem(savedParamsKey, JSON.stringify(dict));
-    }
-    const savedShaderKey = scopedStorageKey("flame_custom_shader_dict");
-    const savedShader = localStorage.getItem(savedShaderKey);
-    if (savedShader) {
-      const dict = JSON.parse(savedShader);
-      delete dict[presetId];
-      localStorage.setItem(savedShaderKey, JSON.stringify(dict));
-    }
-  } catch (e) {
-    console.error("Failed to reset custom state from localStorage:", e);
-  }
 };
 
 const CATEGORY_LABELS: Record<FlamePreset["category"], string> = {
   natal: "焰色",
   transit: "状态",
-  synastry: "关系",
   fantasy: "探索",
 };
 
@@ -169,44 +112,19 @@ const SHADER_PRESET_IDS = SHADER_PROTOTYPE_IDS;
 const SHADER_PRESETS = FLAME_PRESETS.filter((preset) => SHADER_PRESET_IDS.has(preset.id));
 const DEFAULT_SHADER_PRESET = SHADER_PRESETS[0] || FLAME_PRESETS[0];
 
-type SidebarTab = "shader" | "states" | "palette" | "editor" | "synastry";
+type SidebarTab = "shader" | "states" | "palette";
 
 const SIDEBAR_TABS: Array<{ id: SidebarTab; label: string; Icon: LucideIcon }> = [
   { id: "shader", label: "Shader", Icon: Flame },
   { id: "palette", label: "焰色", Icon: Palette },
   { id: "states", label: "状态", Icon: Sliders },
-  { id: "synastry", label: "合盘", Icon: Heart },
-  { id: "editor", label: "源码", Icon: Info },
 ];
-
-interface ReactionPreview {
-  userParams: FlamePreset["parameters"];
-  partnerParams: FlamePreset["parameters"];
-  resultParams: FlamePreset["parameters"];
-  result: ReactionResult;
-  startedAt: number;
-  durationMs: number;
-}
 
 interface AuthUser {
   id: string;
   name: string;
   email: string;
 }
-
-const makeFlameParams = (
-  colorInner: string,
-  colorOuter: string,
-  motion: Partial<FlamePreset["parameters"]> = {},
-): FlamePreset["parameters"] => ({
-  speed: motion.speed ?? 1,
-  turbulence: motion.turbulence ?? 0.75,
-  colorInner,
-  colorOuter,
-  wind: motion.wind ?? 0,
-  scale: motion.scale ?? 1,
-  intensity: motion.intensity ?? 1.15,
-});
 
 function FlameSwatch({
   core,
@@ -373,13 +291,10 @@ export default function App() {
   const [selectedStateId, setSelectedStateId] = useState<FlameStateId | null>(null);
   const [selectedPaletteId, setSelectedPaletteId] = useState<string | null>(null);
   const [editingPaletteId, setEditingPaletteId] = useState<string | null>(null);
-  const [selectedReactionId, setSelectedReactionId] = useState<FlameReaction["id"] | null>(null);
   const [copiedExport, setCopiedExport] = useState(false);
   const [compileError, setCompileError] = useState<string | null>(null);
   const [fps, setFps] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
-  const [reactionPreview, setReactionPreview] = useState<ReactionPreview | null>(null);
-  const [reactionProgress, setReactionProgress] = useState(0);
   const [designSystem, setDesignSystem] = useState<FlameDesignSystem>(DEFAULT_FLAME_DESIGN_SYSTEM);
   const [designFiles, setDesignFiles] = useState<Record<string, string> | null>(null);
   const [saveStatus, setSaveStatus] = useState<"idle" | "loading" | "saving" | "saved" | "error">("loading");
@@ -396,8 +311,6 @@ export default function App() {
     setSelectedStateId(null);
     setSelectedPaletteId(null);
     setEditingPaletteId(null);
-    setSelectedReactionId(null);
-    setReactionPreview(null);
     setActiveTab("shader");
   };
 
@@ -452,7 +365,7 @@ export default function App() {
         }
         if (!response.ok) throw new Error(payload.error || "无法读取设计资产文件");
         if (cancelled) return;
-        setDesignSystem(payload.design || DEFAULT_FLAME_DESIGN_SYSTEM);
+        setDesignSystem(normalizeDesignSystem(payload.design));
         setDesignFiles(payload.files || null);
         setSaveStatus("saved");
       } catch (error: any) {
@@ -492,7 +405,7 @@ export default function App() {
           throw new Error(payload.error || "请先登录。");
         }
         if (!response.ok) throw new Error(payload.error || "保存设计资产失败");
-        setDesignSystem(payload.design || nextDesign);
+        setDesignSystem(normalizeDesignSystem(payload.design || nextDesign));
         setDesignFiles(payload.files || null);
         setSaveStatus("saved");
       } catch (error: any) {
@@ -530,40 +443,12 @@ export default function App() {
       throw new Error(payload.error || "请先登录。");
     }
     if (!response.ok) throw new Error(payload.error || "保存设计资产失败");
-    setDesignSystem(payload.design || nextDesign);
+    const savedDesign = normalizeDesignSystem(payload.design || nextDesign);
+    setDesignSystem(savedDesign);
     setDesignFiles(payload.files || null);
     setSaveStatus("saved");
-    return payload.design as FlameDesignSystem;
+    return savedDesign;
   };
-
-  useEffect(() => {
-    if (!reactionPreview) {
-      setReactionProgress(0);
-      return;
-    }
-
-    let frame = 0;
-    let pausedAt: number | null = null;
-    const tick = (timestamp: number) => {
-      if (isPaused) {
-        pausedAt = timestamp;
-        frame = requestAnimationFrame(tick);
-        return;
-      }
-
-      if (pausedAt !== null) {
-        reactionPreview.startedAt += timestamp - pausedAt;
-        pausedAt = null;
-      }
-
-      const nextProgress = Math.min((timestamp - reactionPreview.startedAt) / reactionPreview.durationMs, 1);
-      setReactionProgress(nextProgress);
-      frame = requestAnimationFrame(tick);
-    };
-
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
-  }, [isPaused, reactionPreview]);
 
   // Sync parameters when switching presets
   const handleSelectPreset = (preset: FlamePreset) => {
@@ -577,8 +462,6 @@ export default function App() {
     setSelectedStateId(null);
     setSelectedPaletteId(null);
     setEditingPaletteId(null);
-    setSelectedReactionId(null);
-    setReactionPreview(null);
   };
 
   // Adjust singular parameter
@@ -610,32 +493,6 @@ export default function App() {
       }));
     }
 
-    if (activeTab === "synastry" && selectedReactionId) {
-      updateDesignSystem((current) => ({
-        ...current,
-        updatedAt: new Date().toISOString(),
-        reactions: current.reactions.map((reaction) =>
-          reaction.id === selectedReactionId ? updateReactionFromParams(reaction, updated) : reaction,
-        ),
-      }));
-    }
-  };
-
-  // GLSL Shader source edit handler
-  const handleShaderCodeChange = (newCode: string) => {
-    if (SHADER_PRESET_IDS.has(activePreset.id)) {
-      return;
-    }
-
-    setCurrentShaderCode(newCode);
-    saveShader(activePreset.id, newCode);
-  };
-
-  const handleResetShader = () => {
-    removeSavedState(activePreset.id);
-    setCurrentShaderCode(activePreset.shaderCode);
-    setCustomParams({ ...activePreset.parameters });
-    setCompileError(null);
   };
 
   const handleResetParams = () => {
@@ -664,8 +521,6 @@ export default function App() {
     setSelectedStateId(state.id);
     setSelectedPaletteId(null);
     setEditingPaletteId(null);
-    setSelectedReactionId(null);
-    setReactionPreview(null);
   };
 
   const handleApplyPalette = (palette: FlamePalette, openEditor = false) => {
@@ -675,8 +530,6 @@ export default function App() {
     setSelectedPaletteId(palette.id);
     setEditingPaletteId(openEditor ? palette.id : null);
     setSelectedStateId(null);
-    setSelectedReactionId(null);
-    setReactionPreview(null);
   };
 
   const handleCreateCustomPalette = () => {
@@ -714,8 +567,6 @@ export default function App() {
     setSelectedPaletteId(id);
     setEditingPaletteId(id);
     setSelectedStateId(null);
-    setSelectedReactionId(null);
-    setReactionPreview(null);
   };
 
   const handlePaletteMetaChange = (
@@ -804,54 +655,6 @@ export default function App() {
     }
   };
 
-  const handleApplyReaction = (reaction: FlameReaction) => {
-    const updated = applyFlameReaction(reaction);
-    const synastryPreset = FLAME_PRESETS.find((p) => p.id === "synastry_resonance") || FLAME_PRESETS[0];
-    setActivePreset(synastryPreset);
-    localStorage.setItem(scopedStorageKey("flame_active_preset_id"), synastryPreset.id);
-    setCustomParams(updated);
-    setCurrentShaderCode(synastryPreset.shaderCode);
-    saveParams(synastryPreset.id, updated);
-    saveShader(synastryPreset.id, synastryPreset.shaderCode);
-    setSelectedReactionId(reaction.id);
-    setSelectedStateId(null);
-    setSelectedPaletteId(null);
-    setEditingPaletteId(null);
-    setReactionPreview({
-      userParams: makeFlameParams("#ffe600", "#ff3300", { speed: 1.1, turbulence: 0.75, wind: -0.12, scale: 0.95, intensity: 1.15 }),
-      partnerParams: makeFlameParams(reaction.colors.body, reaction.colors.edge, { speed: 1, turbulence: 0.85, wind: 0.12, scale: 0.95, intensity: 1.1 }),
-      resultParams: updated,
-      result: {
-        title: `${reaction.name} · ${reaction.resultName}`,
-        score: Number(reaction.scoreRange.split("-")[1]) || 88,
-        intensity: reaction.name as ReactionResult["intensity"],
-        innerColor: reaction.colors.core,
-        outerColor: reaction.colors.edge,
-        userFlame: {
-          element: "fire",
-          flameName: "你的本命焰",
-          detail: "设计预览源焰",
-          innerColor: "#ffe600",
-          outerColor: "#ff3300",
-        },
-        partnerFlame: {
-          element: "water",
-          flameName: "对方本命焰",
-          detail: reaction.inputHint,
-          innerColor: reaction.colors.body,
-          outerColor: reaction.colors.edge,
-        },
-        description: reaction.productMeaning,
-        attraction: reaction.interpretation.attraction,
-        conflict: reaction.interpretation.conflict,
-        advice: reaction.interpretation.advice,
-      },
-      startedAt: performance.now(),
-      durationMs: 4200,
-    });
-    setReactionProgress(0);
-  };
-
   const handleCopyDesignRecipe = async () => {
     const recipe = {
       productLayer: CATEGORY_LABELS[activePreset.category],
@@ -859,7 +662,6 @@ export default function App() {
       presetName: activePreset.name,
       flameState: designSystem.states.find((state) => state.id === selectedStateId)?.name || "自定义",
       flamePalette: designSystem.palettes.find((palette) => palette.id === selectedPaletteId)?.name || "自定义",
-      flameReaction: designSystem.reactions.find((reaction) => reaction.id === selectedReactionId)?.resultName || "自定义",
       colors: {
         innerCore: customParams.colorInner,
         outerFlame: customParams.colorOuter,
@@ -899,102 +701,13 @@ export default function App() {
     }
   };
 
-  // Relationship Fusion handler
-  const handleSynastryFuse = (result: ReactionResult) => {
-    const reactionIdByIntensity: Record<ReactionResult["intensity"], FlameReaction["id"]> = {
-      融合: "fusion",
-      共振: "resonance",
-      蒸发: "evaporation",
-      点燃: "ignition",
-      灼伤: "scorch",
-      净化: "purification",
-    };
-    const designedReaction = designSystem.reactions.find((reaction) => reaction.id === reactionIdByIntensity[result.intensity]);
-    if (designedReaction) {
-      const synastryPreset = FLAME_PRESETS.find((p) => p.id === "synastry_resonance") || FLAME_PRESETS[0];
-      const designedParams = applyFlameReaction(designedReaction);
-      setActivePreset(synastryPreset);
-      localStorage.setItem(scopedStorageKey("flame_active_preset_id"), synastryPreset.id);
-      setCustomParams(designedParams);
-      setCurrentShaderCode(synastryPreset.shaderCode);
-      saveParams(synastryPreset.id, designedParams);
-      saveShader(synastryPreset.id, synastryPreset.shaderCode);
-      setSelectedReactionId(designedReaction.id);
-      setSelectedStateId(null);
-      setSelectedPaletteId(null);
-      setEditingPaletteId(null);
-      setReactionPreview({
-        userParams: makeFlameParams(result.userFlame.innerColor, result.userFlame.outerColor, { speed: 1.08, turbulence: 0.75, wind: -0.14, scale: 0.95, intensity: 1.15 }),
-        partnerParams: makeFlameParams(result.partnerFlame.innerColor, result.partnerFlame.outerColor, { speed: 1.02, turbulence: 0.8, wind: 0.14, scale: 0.95, intensity: 1.12 }),
-        resultParams: designedParams,
-        result,
-        startedAt: performance.now(),
-        durationMs: 4200,
-      });
-      setReactionProgress(0);
-      return;
-    }
-
-    const reactionMotion: Record<ReactionResult["intensity"], Pick<FlamePreset["parameters"], "speed" | "turbulence" | "wind" | "scale" | "intensity">> = {
-      融合: { speed: 0.9, turbulence: 0.65, wind: 0.0, scale: 1.12, intensity: 1.1 },
-      共振: { speed: 1.25, turbulence: 1.15, wind: 0.14, scale: 1.18, intensity: 1.25 },
-      蒸发: { speed: 1.45, turbulence: 0.95, wind: 0.22, scale: 1.16, intensity: 1.25 },
-      点燃: { speed: 1.9, turbulence: 1.35, wind: 0.36, scale: 1.25, intensity: 1.55 },
-      灼伤: { speed: 2.05, turbulence: 1.5, wind: 0.45, scale: 1.3, intensity: 1.65 },
-      净化: { speed: 0.75, turbulence: 0.55, wind: -0.08, scale: 1.05, intensity: 1.0 },
-    };
-
-    // Generate specialized reaction parameters
-    const synastryParams = {
-      ...reactionMotion[result.intensity],
-      colorInner: result.innerColor,
-      colorOuter: result.outerColor,
-    };
-
-    // We can use the dynamic Synastry shader source
-    const synastryPreset = FLAME_PRESETS.find((p) => p.id === "synastry_resonance") || FLAME_PRESETS[0];
-    
-    saveParams("synastry_resonance", synastryParams);
-    saveShader("synastry_resonance", synastryPreset.shaderCode);
-
-    const dynamicSynastryPreset = {
-      ...synastryPreset,
-      id: "synastry_resonance",
-      parameters: synastryParams,
-    };
-
-    setActivePreset(dynamicSynastryPreset);
-    localStorage.setItem(scopedStorageKey("flame_active_preset_id"), "synastry_resonance");
-    setCustomParams(synastryParams);
-    setCurrentShaderCode(synastryPreset.shaderCode);
-    setSelectedStateId(null);
-    setSelectedPaletteId(null);
-    setEditingPaletteId(null);
-    setReactionPreview({
-      userParams: makeFlameParams(result.userFlame.innerColor, result.userFlame.outerColor, { speed: 1.08, turbulence: 0.75, wind: -0.14, scale: 0.95, intensity: 1.15 }),
-      partnerParams: makeFlameParams(result.partnerFlame.innerColor, result.partnerFlame.outerColor, { speed: 1.02, turbulence: 0.8, wind: 0.14, scale: 0.95, intensity: 1.12 }),
-      resultParams: synastryParams,
-      result,
-      startedAt: performance.now(),
-      durationMs: 4200,
-    });
-    setReactionProgress(0);
-  };
-
   const flameStates = designSystem.states.length ? designSystem.states : FLAME_STATES;
   const flamePalettes = designSystem.palettes.length ? designSystem.palettes : FLAME_PALETTES;
-  const flameReactions = designSystem.reactions.length ? designSystem.reactions : FLAME_REACTIONS;
   const editingPalette = flamePalettes.find((palette) => palette.id === editingPaletteId) || null;
-  const natalShaderCode = FLAME_PRESETS[0].shaderCode;
-  const reactionShaderCode = FLAME_PRESETS.find((preset) => preset.id === "synastry_resonance")?.shaderCode || currentShaderCode;
   const activeRenderPasses = currentShaderCode === activePreset.shaderCode ? activePreset.renderPasses : undefined;
   const activeCommonCode = currentShaderCode === activePreset.shaderCode ? activePreset.commonCode : undefined;
   const isShaderPrototypePreview = activeTab === "shader" && SHADER_PRESET_IDS.has(activePreset.id);
   const previewParams = isShaderPrototypePreview ? activePreset.parameters : customParams;
-  const leftOpacity = reactionPreview ? Math.max(0.18, 1 - reactionProgress * 0.55) : 1;
-  const rightOpacity = reactionPreview ? Math.max(0.18, 1 - reactionProgress * 0.55) : 1;
-  const resultOpacity = reactionPreview ? Math.max(0, (reactionProgress - 0.28) / 0.72) : 0;
-  const mergeOffset = Math.round((1 - reactionProgress) * 24);
   const handleSidebarResizeStart = (event: ReactMouseEvent<HTMLDivElement>) => {
     event.preventDefault();
     const handleMouseMove = (moveEvent: MouseEvent) => {
@@ -1013,12 +726,6 @@ export default function App() {
     window.addEventListener("mousemove", handleMouseMove);
     window.addEventListener("mouseup", handleMouseUp);
   };
-  const replayReaction = () => {
-    setReactionPreview((current) => current ? { ...current, startedAt: performance.now() } : current);
-    setReactionProgress(0);
-    setIsPaused(false);
-  };
-
   const handleLogout = async () => {
     try {
       await fetch("/api/auth/logout", { method: "POST" });
@@ -1036,8 +743,6 @@ export default function App() {
     setSelectedStateId(null);
     setSelectedPaletteId(null);
     setEditingPaletteId(null);
-    setSelectedReactionId(null);
-    setReactionPreview(null);
   };
 
   if (authStatus === "loading") {
@@ -1059,71 +764,16 @@ export default function App() {
     <div className="w-screen h-screen flex overflow-hidden bg-slate-950 font-sans text-slate-200 select-none relative">
       {/* Main WebGL canvas workspace */}
       <div className="flex-1 h-full relative flex flex-col min-w-0">
-        {reactionPreview ? (
-          <div className="relative w-full h-full overflow-hidden bg-slate-950">
-            <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(255,80,0,0.06)_0%,transparent_70%)] pointer-events-none" />
-            <div
-              className="absolute inset-0 transition-transform duration-100 ease-linear"
-              style={{
-                opacity: leftOpacity,
-                transform: `translateX(-${mergeOffset}%) scale(${0.86 + reactionProgress * 0.08})`,
-              }}
-            >
-              <ShaderCanvas
-                shaderCode={natalShaderCode}
-                parameters={reactionPreview.userParams}
-                paused={isPaused}
-                transparent
-                timeOffset={0}
-                className="mix-blend-screen"
-                onFpsChange={setFps}
-              />
-            </div>
-            <div
-              className="absolute inset-0 transition-transform duration-100 ease-linear"
-              style={{
-                opacity: rightOpacity,
-                transform: `translateX(${mergeOffset}%) scale(${0.86 + reactionProgress * 0.08})`,
-              }}
-            >
-              <ShaderCanvas
-                shaderCode={natalShaderCode}
-                parameters={reactionPreview.partnerParams}
-                paused={isPaused}
-                transparent
-                timeOffset={0.85}
-                className="mix-blend-screen"
-              />
-            </div>
-            <div
-              className="absolute inset-0 transition-opacity duration-100 ease-linear"
-              style={{
-                opacity: resultOpacity,
-                transform: `scale(${0.72 + reactionProgress * 0.28})`,
-              }}
-            >
-              <ShaderCanvas
-                shaderCode={reactionShaderCode}
-                parameters={reactionPreview.resultParams}
-                paused={isPaused}
-                transparent
-                timeOffset={1.7}
-                className="mix-blend-screen"
-              />
-            </div>
-          </div>
-        ) : (
-          <ShaderCanvas
-            shaderCode={currentShaderCode}
-            commonCode={activeCommonCode}
-            renderPasses={activeRenderPasses}
-            parameters={previewParams}
-            paused={isPaused}
-            onFpsChange={setFps}
-            onCompileError={setCompileError}
-            onCompileSuccess={() => setCompileError(null)}
-          />
-        )}
+        <ShaderCanvas
+          shaderCode={currentShaderCode}
+          commonCode={activeCommonCode}
+          renderPasses={activeRenderPasses}
+          parameters={previewParams}
+          paused={isPaused}
+          onFpsChange={setFps}
+          onCompileError={setCompileError}
+          onCompileSuccess={() => setCompileError(null)}
+        />
 
         {/* Ambient Top floating header overlay */}
         <div className="absolute top-0 left-0 right-0 p-6 flex items-center justify-between pointer-events-none z-10 select-none">
@@ -1190,20 +840,6 @@ export default function App() {
           <span>{isPaused ? "PAUSED" : "PLAYING"}</span>
           <span className="text-slate-600">|</span>
           <span>{fps || "--"} FPS</span>
-          {reactionPreview && (
-            <>
-              <span className="text-slate-600">|</span>
-              <span>MERGE {Math.round(reactionProgress * 100)}%</span>
-              <button
-                type="button"
-                onClick={replayReaction}
-                className="w-7 h-7 rounded-md bg-slate-900 border border-slate-800 text-slate-300 hover:text-white flex items-center justify-center cursor-pointer"
-                title="重新播放合盘过程"
-              >
-                <Repeat className="w-3.5 h-3.5" />
-              </button>
-            </>
-          )}
         </div>
       </div>
 
@@ -1251,7 +887,7 @@ export default function App() {
                     设计资产工作台
                   </h2>
                   <p className="text-xs text-slate-400 leading-relaxed mt-1 font-sans">
-                    调整焰色、状态和合盘反应，保存为设计师个人资产。
+                    调整 Shader、焰色和状态，保存为设计师个人资产。
                   </p>
                 </div>
                 <span className="shrink-0 px-2 py-1 rounded-md bg-slate-900 text-[10px] font-mono text-orange-300 border border-slate-800">
@@ -1261,10 +897,10 @@ export default function App() {
               <div className="mt-4 p-3 bg-slate-900/30 border border-slate-900 rounded-xl">
                 <p className="text-[10px] font-mono text-slate-500 uppercase mb-1">预览画布</p>
                 <p className="text-sm font-semibold text-slate-100">
-                  {reactionPreview ? "合盘反应过程预览" : "基础火焰 Shader 预览"}
+                  基础火焰 Shader 预览
                 </p>
                 <p className="text-[11px] text-slate-400 leading-relaxed mt-1">
-                  用来即时观察当前焰色、状态和反应参数，不代表某个真实用户的测试结果。
+                  用来即时观察当前 Shader、焰色和状态参数，不代表某个真实用户的测试结果。
                 </p>
                 <div className="flex items-center gap-2 mt-3">
                   <FlameSwatch core={previewParams.colorInner} edge={previewParams.colorOuter} />
@@ -1300,7 +936,7 @@ export default function App() {
             </div>
 
             {/* Tab navigation headers */}
-            <div className="px-4 py-2 border-b border-slate-900/60 bg-slate-950 grid grid-cols-5 gap-1">
+            <div className="px-4 py-2 border-b border-slate-900/60 bg-slate-950 grid grid-cols-3 gap-1">
               {SIDEBAR_TABS.map(({ id, label, Icon }) => (
                 <button
                   key={id}
@@ -1326,7 +962,7 @@ export default function App() {
                       Shader 选项
                     </h3>
                     <p className="text-xs text-slate-400 leading-relaxed font-sans">
-                      这里是只读 Shader 原型库。后续在焰色、状态和合盘中调整的参数只会形成设计配方，不会写回或改变这里的原型。
+                      这里是只读 Shader 原型库。后续在焰色和状态中调整的参数只会形成设计配方，不会写回或改变这里的原型。
                     </p>
                   </div>
 
@@ -1595,7 +1231,6 @@ export default function App() {
                             >
                               <option value="本命焰色">本命焰色</option>
                               <option value="今日偏移">今日偏移</option>
-                              <option value="关系反应">关系反应</option>
                             </select>
                           </label>
                         </div>
@@ -1741,159 +1376,6 @@ export default function App() {
                 </div>
               )}
 
-              {activeTab === "editor" && (
-                <div className="h-full">
-                  <EditorView
-                    code={currentShaderCode}
-                    onChange={handleShaderCodeChange}
-                    compileError={compileError}
-                    onReset={handleResetShader}
-                    readOnly={SHADER_PRESET_IDS.has(activePreset.id)}
-                    readOnlyReason="当前 Shader 来自只读原型库。请在焰色、状态或合盘里调整设计配方，避免把母版改成某个临时版本。"
-                  />
-                </div>
-              )}
-
-              {activeTab === "synastry" && (
-                <div className="space-y-6">
-                  <div className="space-y-3">
-                    <div>
-                      <h3 className="text-xs font-mono text-slate-500 uppercase tracking-wider mb-2 flex items-center gap-1.5">
-                        <Heart className="w-3.5 h-3.5 text-pink-500" />
-                        关系反应配方库
-                      </h3>
-                      <p className="text-xs text-slate-400 leading-relaxed font-sans">
-                        先定义融合、共振、蒸发、点燃、灼伤、净化六种视觉反应，再让合盘结果套用这些配方。
-                      </p>
-                    </div>
-
-                    <div className="rounded-xl border border-amber-500/25 bg-amber-500/10 px-3 py-2.5 text-xs text-amber-100/90">
-                      <div className="flex items-start gap-2">
-                        <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-300" />
-                        <p className="leading-relaxed">
-                          合盘动效仍在施工中：当前只用于确认反应方向和参数手感，动画节奏、合并过程与性能表现都未必满足最终预期。
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-1 gap-2">
-                      {flameReactions.map((reaction) => (
-                        <button
-                          key={reaction.id}
-                          id={`btn-reaction-recipe-${reaction.id}`}
-                          type="button"
-                          onClick={() => handleApplyReaction(reaction)}
-                          className={`w-full p-3 border rounded-xl text-left transition-all hover:translate-x-1 duration-200 cursor-pointer ${
-                            selectedReactionId === reaction.id
-                              ? "bg-pink-500/10 border-pink-500/40"
-                              : "bg-slate-900/20 border-slate-900 hover:border-slate-800"
-                          }`}
-                        >
-                          <div className="flex items-center justify-between gap-3">
-                            <div className="flex items-center gap-2 min-w-0">
-                              <FlameSwatch core={reaction.colors.core} edge={reaction.colors.edge} />
-                              <span className="font-semibold text-sm text-slate-200 truncate">{reaction.name} · {reaction.resultName}</span>
-                            </div>
-                            <span className="text-[10px] font-mono text-slate-500 shrink-0">{reaction.scoreRange}</span>
-                          </div>
-                          <p className="text-[11px] text-slate-400 leading-relaxed mt-2">{reaction.productMeaning}</p>
-                          <p className="text-[10px] text-slate-600 leading-relaxed mt-1">{reaction.inputHint}</p>
-                        </button>
-                      ))}
-                    </div>
-
-                    {selectedReactionId && (
-                      <div className="space-y-4 bg-slate-900/30 p-4 border border-slate-900 rounded-xl">
-                        <div className="grid grid-cols-2 gap-3">
-                          <div>
-                            <label className="block text-[10px] font-mono text-slate-500 uppercase mb-1">
-                              反应核心
-                            </label>
-                            <div className="flex items-center gap-2">
-                              <input
-                                id="reaction-color-inner"
-                                type="color"
-                                value={customParams.colorInner}
-                                onChange={(e) => handleParamChange("colorInner", e.target.value)}
-                                className="w-10 h-7 bg-transparent border-0 rounded cursor-pointer"
-                              />
-                              <span className="text-[10px] font-mono text-slate-400">{customParams.colorInner}</span>
-                            </div>
-                          </div>
-
-                          <div>
-                            <label className="block text-[10px] font-mono text-slate-500 uppercase mb-1">
-                              反应边缘
-                            </label>
-                            <div className="flex items-center gap-2">
-                              <input
-                                id="reaction-color-outer"
-                                type="color"
-                                value={customParams.colorOuter}
-                                onChange={(e) => handleParamChange("colorOuter", e.target.value)}
-                                className="w-10 h-7 bg-transparent border-0 rounded cursor-pointer"
-                              />
-                              <span className="text-[10px] font-mono text-slate-400">{customParams.colorOuter}</span>
-                            </div>
-                          </div>
-                        </div>
-
-                        {[
-                          ["speed", "反应速度", customParams.speed, "0.1", "3.0"],
-                          ["turbulence", "交界噪声", customParams.turbulence, "0.1", "3.0"],
-                          ["wind", "关系拉扯", customParams.wind, "-1.5", "1.5"],
-                          ["scale", "融合体积", customParams.scale, "0.5", "2.5"],
-                          ["intensity", "反应亮度", customParams.intensity, "0.5", "2.5"],
-                        ].map(([key, label, value, min, max]) => (
-                          <div key={key as string}>
-                            <div className="flex items-center justify-between text-[11px] font-mono mb-1">
-                              <span className="text-slate-400 uppercase">{label as string}</span>
-                              <span className="text-pink-300 font-bold">{(value as number).toFixed(1)}</span>
-                            </div>
-                            <input
-                              id={`reaction-slider-${key}`}
-                              type="range"
-                              min={min as string}
-                              max={max as string}
-                              step="0.1"
-                              value={value as number}
-                              onChange={(e) => handleParamChange(key as keyof FlamePreset["parameters"], parseFloat(e.target.value))}
-                              className="w-full accent-pink-500 h-1 bg-slate-950 rounded-lg cursor-pointer"
-                            />
-                          </div>
-                        ))}
-
-                        {flameReactions.find((reaction) => reaction.id === selectedReactionId) && (
-                          <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-900">
-                            {[
-                              ["雾化", flameReactions.find((reaction) => reaction.id === selectedReactionId)?.reactionVisual.centerMist],
-                              ["同步", flameReactions.find((reaction) => reaction.id === selectedReactionId)?.reactionVisual.pulseSync],
-                              ["冲突温度", flameReactions.find((reaction) => reaction.id === selectedReactionId)?.reactionVisual.heatConflict],
-                            ].map(([label, value]) => (
-                              <div key={label as string} className="bg-slate-950/70 border border-slate-900 rounded-md px-2 py-1.5 text-center">
-                                <p className="text-[9px] text-slate-600 font-mono">{label as string}</p>
-                                <p className="text-[11px] text-pink-300 font-mono">{Number(value || 0).toFixed(2)}</p>
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="border-t border-slate-900 pt-5">
-                    <ReactionLab
-                      userElement={null}
-                      userName="设计预览源焰"
-                      onFuse={handleSynastryFuse}
-                      onReset={() => {
-                        setReactionPreview(null);
-                        setSelectedReactionId(null);
-                      }}
-                    />
-                  </div>
-                </div>
-              )}
             </div>
 
             {/* Sidebar Footer */}

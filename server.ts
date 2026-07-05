@@ -23,7 +23,6 @@ const DESIGN_DIR = path.join(process.cwd(), "design", "flames");
 const TEMPLATE_DESIGN_FILES = {
   palettes: path.join(DESIGN_DIR, "palettes.json"),
   states: path.join(DESIGN_DIR, "states.json"),
-  reactions: path.join(DESIGN_DIR, "reactions.json"),
   tokens: path.join(DESIGN_DIR, "life-flame.tokens.json"),
 };
 const scryptAsync = promisify(crypto.scrypt);
@@ -159,7 +158,6 @@ const getUserDesignFiles = (userId: string) => {
   return {
     palettes: path.join(userDesignDir, "palettes.json"),
     states: path.join(userDesignDir, "states.json"),
-    reactions: path.join(userDesignDir, "reactions.json"),
     tokens: path.join(userDesignDir, "life-flame.tokens.json"),
   };
 };
@@ -169,14 +167,13 @@ const getDesignFileResponse = (userId: string) => {
   return {
     palettes: path.relative(process.cwd(), files.palettes),
     states: path.relative(process.cwd(), files.states),
-    reactions: path.relative(process.cwd(), files.reactions),
     tokens: path.relative(process.cwd(), files.tokens),
   };
 };
 
 const normalizePaletteRole = (role: string) => {
-  if (role === "本命主焰" || role === "本命副焰") return "本命焰色";
-  return role;
+  if (role === "今日偏移") return "今日偏移";
+  return "本命焰色";
 };
 
 const normalizeDesignSystem = (design: FlameDesignSystem): FlameDesignSystem => ({
@@ -187,24 +184,21 @@ const normalizeDesignSystem = (design: FlameDesignSystem): FlameDesignSystem => 
     role: normalizePaletteRole(String(palette.role)) as FlameDesignSystem["palettes"][number]["role"],
   })),
   states: design.states || [],
-  reactions: design.reactions || [],
 });
 
 const readTemplateDesignSystem = async (): Promise<FlameDesignSystem> => {
-  const [palettes, states, reactions, tokens] = await Promise.all([
+  const [palettes, states, tokens] = await Promise.all([
     readJson<FlameDesignSystem["palettes"]>(TEMPLATE_DESIGN_FILES.palettes),
     readJson<FlameDesignSystem["states"]>(TEMPLATE_DESIGN_FILES.states),
-    readJson<FlameDesignSystem["reactions"]>(TEMPLATE_DESIGN_FILES.reactions),
     readJson<FlameDesignSystem>(TEMPLATE_DESIGN_FILES.tokens),
   ]);
 
-  if (palettes && states && reactions) {
+  if (palettes && states) {
     return normalizeDesignSystem({
       version: tokens?.version || 1,
       updatedAt: tokens?.updatedAt || new Date().toISOString(),
       palettes,
       states,
-      reactions,
     });
   }
 
@@ -219,7 +213,6 @@ const saveDesignSystem = async (incoming: FlameDesignSystem, files: ReturnType<t
   await Promise.all([
     writeJson(files.palettes, design.palettes),
     writeJson(files.states, design.states),
-    writeJson(files.reactions, design.reactions),
     writeJson(files.tokens, design),
   ]);
   return design;
@@ -227,20 +220,18 @@ const saveDesignSystem = async (incoming: FlameDesignSystem, files: ReturnType<t
 
 const readUserDesignSystem = async (userId: string): Promise<FlameDesignSystem> => {
   const files = getUserDesignFiles(userId);
-  const [palettes, states, reactions, tokens] = await Promise.all([
+  const [palettes, states, tokens] = await Promise.all([
     readJson<FlameDesignSystem["palettes"]>(files.palettes),
     readJson<FlameDesignSystem["states"]>(files.states),
-    readJson<FlameDesignSystem["reactions"]>(files.reactions),
     readJson<FlameDesignSystem>(files.tokens),
   ]);
 
-  if (palettes && states && reactions) {
+  if (palettes && states) {
     return normalizeDesignSystem({
       version: tokens?.version || 1,
       updatedAt: tokens?.updatedAt || new Date().toISOString(),
       palettes,
       states,
-      reactions,
     });
   }
 
@@ -342,7 +333,7 @@ app.get("/api/flame-design", async (req, res) => {
 app.put("/api/flame-design", async (req, res) => {
   const design = req.body?.design as FlameDesignSystem | undefined;
 
-  if (!design || !Array.isArray(design.palettes) || !Array.isArray(design.states) || !Array.isArray(design.reactions)) {
+  if (!design || !Array.isArray(design.palettes) || !Array.isArray(design.states)) {
     return res.status(400).json({ error: "Invalid flame design payload." });
   }
 

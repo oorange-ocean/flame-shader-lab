@@ -9,7 +9,6 @@ export { PRODUCT_PRESETS } from "./productPresets";
 const PRESET_ORDER = [
   "natal_red_gold",
   "transit_mist_blue",
-  "synastry_resonance",
   "candlelight_peace",
   "ghost_green",
   "procedural_candle_flame",

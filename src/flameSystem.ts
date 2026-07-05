@@ -10,7 +10,7 @@ export type FlameStateId =
   | "burning"
   | "weak";
 
-export type FlamePaletteRole = "本命焰色" | "今日偏移" | "关系反应";
+export type FlamePaletteRole = "本命焰色" | "今日偏移";
 
 export const ZODIAC_SIGNS = [
   { order: 1, name: "白羊", abbr: "羊", english: "Aries" },
@@ -28,14 +28,6 @@ export const ZODIAC_SIGNS = [
 ] as const;
 
 export type ZodiacSignName = typeof ZODIAC_SIGNS[number]["name"];
-
-export type FlameReactionId =
-  | "fusion"
-  | "resonance"
-  | "evaporation"
-  | "ignition"
-  | "scorch"
-  | "purification";
 
 export interface FlameColorRamp {
   core: string;
@@ -87,35 +79,11 @@ export interface FlameState {
   };
 }
 
-export interface FlameReaction {
-  id: FlameReactionId;
-  name: string;
-  resultName: string;
-  productMeaning: string;
-  inputHint: string;
-  scoreRange: string;
-  colors: FlameColorRamp;
-  shaderParams: FlameParameters;
-  reactionVisual: {
-    blendMode: "merge" | "pulse" | "steam" | "flare" | "scar" | "cleanse";
-    centerMist: number;
-    pulseSync: number;
-    separation: number;
-    heatConflict: number;
-  };
-  interpretation: {
-    attraction: string;
-    conflict: string;
-    advice: string;
-  };
-}
-
 export interface FlameDesignSystem {
   version: number;
   updatedAt: string;
   palettes: FlamePalette[];
   states: FlameState[];
-  reactions: FlameReaction[];
 }
 
 export const SHADER_ADAPTATION_IDS = [
@@ -225,13 +193,6 @@ export const FLAME_MODULES: FlameModule[] = [
     headline: "今天你的火焰如何变化",
     job: "今日状态、今日预测、建议与避免",
     presetHint: "用于明燃、暗燃、偏色、共振、灼烧、熄弱等日状态。",
-  },
-  {
-    id: "synastry",
-    name: "焰色反应",
-    headline: "两团火焰相遇会发生什么",
-    job: "合盘分数、吸引机制、冲突温度、长期共燃建议",
-    presetHint: "用于融合、共振、蒸发、点燃、灼伤、净化等关系反应。",
   },
   {
     id: "fantasy",
@@ -470,105 +431,6 @@ const BASE_FLAME_PALETTES: FlamePalette[] = [
   },
 ];
 
-export const FLAME_REACTIONS: FlameReaction[] = [
-  {
-    id: "fusion",
-    name: "融合",
-    resultName: "温火融合",
-    productMeaning: "两团火焰边界变软，形成稳定、可持续的共同火势。",
-    inputHint: "土土、水土、长期关系",
-    scoreRange: "78-90",
-    colors: { core: "#ffd78a", body: "#d98a4a", edge: "#7a4b2d", glow: "#ffe1a8" },
-    shaderParams: { speed: 0.9, turbulence: 0.65, wind: 0, scale: 1.12, intensity: 1.1, colorInner: "#ffd78a", colorOuter: "#7a4b2d" },
-    reactionVisual: { blendMode: "merge", centerMist: 0.2, pulseSync: 0.55, separation: 0.1, heatConflict: 0.15 },
-    interpretation: {
-      attraction: "彼此的节奏能慢慢贴合，安全感会在重复相处中累积。",
-      conflict: "过度稳定时容易失去新鲜刺激。",
-      advice: "保留共同节律，也定期创造小变化。",
-    },
-  },
-  {
-    id: "resonance",
-    name: "共振",
-    resultName: "双焰共振",
-    productMeaning: "两团火仍保持各自形体，但亮度和脉冲开始同步。",
-    inputHint: "风水、风土、灵感连接",
-    scoreRange: "70-86",
-    colors: { core: "#d8f7ff", body: "#8d80ff", edge: "#40e0d0", glow: "#f0e7ff" },
-    shaderParams: { speed: 1.25, turbulence: 1.15, wind: 0.14, scale: 1.18, intensity: 1.25, colorInner: "#d8f7ff", colorOuter: "#40e0d0" },
-    reactionVisual: { blendMode: "pulse", centerMist: 0.35, pulseSync: 0.9, separation: 0.35, heatConflict: 0.25 },
-    interpretation: {
-      attraction: "思想、情绪或表达节奏互相放大。",
-      conflict: "同步感强，但现实落地可能不够稳定。",
-      advice: "把灵感转成可执行的小约定。",
-    },
-  },
-  {
-    id: "evaporation",
-    name: "蒸发",
-    resultName: "蒸汽共振",
-    productMeaning: "火与水相遇，中间生成粉青蒸汽和高频电荷。",
-    inputHint: "火水、强吸引与强张力",
-    scoreRange: "82-92",
-    colors: { core: "#e066ff", body: "#85d9ff", edge: "#00e5ee", glow: "#f4c2ff" },
-    shaderParams: { speed: 1.45, turbulence: 0.95, wind: 0.22, scale: 1.16, intensity: 1.25, colorInner: "#e066ff", colorOuter: "#00e5ee" },
-    reactionVisual: { blendMode: "steam", centerMist: 0.85, pulseSync: 0.65, separation: 0.28, heatConflict: 0.5 },
-    interpretation: {
-      attraction: "一个人负责点燃行动，一个人负责冷却情绪。",
-      conflict: "节奏不一致时容易形成追逐与退缩。",
-      advice: "先安抚情绪，再推动决策。",
-    },
-  },
-  {
-    id: "ignition",
-    name: "点燃",
-    resultName: "瞬间爆燃",
-    productMeaning: "一团火显著放大另一团火，出现快速升温和耀斑。",
-    inputHint: "火火、风火、快速升温",
-    scoreRange: "88-96",
-    colors: { core: "#ffffff", body: "#ff9900", edge: "#ff1493", glow: "#fff0b8" },
-    shaderParams: { speed: 1.9, turbulence: 1.35, wind: 0.36, scale: 1.25, intensity: 1.55, colorInner: "#ffffff", colorOuter: "#ff1493" },
-    reactionVisual: { blendMode: "flare", centerMist: 0.1, pulseSync: 0.78, separation: 0.18, heatConflict: 0.7 },
-    interpretation: {
-      attraction: "热情被快速回应，关系容易迅速进入高亮状态。",
-      conflict: "双方都想主导时会互相灼伤。",
-      advice: "设置冷却时间，不把一时胜负带进长期关系。",
-    },
-  },
-  {
-    id: "scorch",
-    name: "灼伤",
-    resultName: "地幔岩浆",
-    productMeaning: "热量被压住后转入暗处，边缘出现焦痕和过载感。",
-    inputHint: "土火、压抑的冲突",
-    scoreRange: "40-72",
-    colors: { core: "#ff3300", body: "#8a2a10", edge: "#3d1000", glow: "#ff7a1a" },
-    shaderParams: { speed: 2.05, turbulence: 1.5, wind: 0.45, scale: 1.3, intensity: 1.65, colorInner: "#ff3300", colorOuter: "#3d1000" },
-    reactionVisual: { blendMode: "scar", centerMist: 0.18, pulseSync: 0.25, separation: 0.5, heatConflict: 0.92 },
-    interpretation: {
-      attraction: "冲动与承托互相锁定，能把热量变成建设。",
-      conflict: "急躁遇到固执时，温度会在沉默里升高。",
-      advice: "冲突出现时尽快命名需求。",
-    },
-  },
-  {
-    id: "purification",
-    name: "净化",
-    resultName: "沃土之泉",
-    productMeaning: "火焰颜色变浅、边界变干净，关系进入修复与滋养状态。",
-    inputHint: "水土、修复关系",
-    scoreRange: "80-94",
-    colors: { core: "#b8ff6a", body: "#65d889", edge: "#1fa37a", glow: "#d7ffb0" },
-    shaderParams: { speed: 0.75, turbulence: 0.55, wind: -0.08, scale: 1.05, intensity: 1, colorInner: "#b8ff6a", colorOuter: "#1fa37a" },
-    reactionVisual: { blendMode: "cleanse", centerMist: 0.35, pulseSync: 0.45, separation: 0.16, heatConflict: 0.12 },
-    interpretation: {
-      attraction: "情绪滋养和现实承托互相修复。",
-      conflict: "敏感与迟缓之间需要更多表达。",
-      advice: "把照顾具体化，把感受说清楚。",
-    },
-  },
-];
-
 export const FLAME_STATES: FlameState[] = BASE_FLAME_STATES.map(withStateShaderMotionDefaults);
 export const FLAME_PALETTES: FlamePalette[] = BASE_FLAME_PALETTES.map(withPaletteShaderMotionDefaults);
 
@@ -577,7 +439,6 @@ export const DEFAULT_FLAME_DESIGN_SYSTEM: FlameDesignSystem = {
   updatedAt: "2026-07-03T00:00:00.000Z",
   palettes: FLAME_PALETTES,
   states: FLAME_STATES,
-  reactions: FLAME_REACTIONS,
 };
 
 export const applyFlameState = (
@@ -598,12 +459,6 @@ export const applyFlamePalette = (
   ...motionForShader(palette.motion, palette.shaderMotion, shaderId),
   colorInner: palette.colors.core,
   colorOuter: palette.colors.edge,
-});
-
-export const applyFlameReaction = (reaction: FlameReaction): FlameParameters => ({
-  ...reaction.shaderParams,
-  colorInner: reaction.colors.core,
-  colorOuter: reaction.colors.edge,
 });
 
 export const updatePaletteFromParams = (
@@ -663,17 +518,4 @@ export const updateStateFromParams = (
       intensity: params.intensity,
     },
   },
-});
-
-export const updateReactionFromParams = (
-  reaction: FlameReaction,
-  params: FlameParameters,
-): FlameReaction => ({
-  ...reaction,
-  colors: {
-    ...reaction.colors,
-    core: params.colorInner,
-    edge: params.colorOuter,
-  },
-  shaderParams: params,
 });
