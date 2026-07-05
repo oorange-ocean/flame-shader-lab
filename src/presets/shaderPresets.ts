@@ -431,6 +431,7 @@ export const SHADER_PRESETS: FlamePreset[] = [
   {
       vec2  uv = (C / iResolution.xy) * 2.0 - 1.0;
       uv.x    *= iResolution.x / iResolution.y;
+      uv      /= max(u_scale, 0.35);
       float t  = iTime * 0.95;
   
       vec3 col = vec3(0.0);
@@ -552,14 +553,14 @@ export const SHADER_PRESETS: FlamePreset[] = [
               float dist = dot(offset, offset);
               float weight = exp(-dist * 0.22);
               vec3 sampleCol = texture(iChannel0, st + offset * px * 8.0).rgb;
-              vec3 bright = max(sampleCol - vec3(0.42), vec3(0.0));
+              vec3 bright = max(sampleCol - vec3(0.32), vec3(0.0));
               glow += bright * weight;
               total += weight;
           }
       }
   
       glow /= max(total, 0.001);
-      glow = min(glow, vec3(1.4));
+      glow = min(glow * 1.18, vec3(1.65));
       O = vec4(glow, 1.0);
   }
   `,
@@ -594,11 +595,11 @@ export const SHADER_PRESETS: FlamePreset[] = [
       float flameEnergy = max(max(flame.r, flame.g), flame.b);
       flame *= smoothstep(0.035, 0.16, flameEnergy);
       float bloomEnergy = max(max(bloom.r, bloom.g), bloom.b);
-      bloom *= smoothstep(0.025, 0.18, bloomEnergy);
-      vec3 warmBloom = bloom * mix(u_color_outer, u_color_inner, 0.35) * 1.35;
+      bloom *= smoothstep(0.018, 0.14, bloomEnergy);
+      vec3 warmBloom = bloom * mix(u_color_outer, u_color_inner, 0.35) * 1.55;
       float flameLuma = dot(flame, vec3(0.299, 0.587, 0.114));
       float auraMask = smoothstep(0.04, 0.7, flameLuma);
-      vec3 col = flame * 0.92 + warmBloom * (1.35 - auraMask * 0.45);
+      vec3 col = flame * 1.12 + warmBloom * (1.45 - auraMask * 0.5);
       col = softTone(col);
       col *= 1.0 - smoothstep(0.9, 1.45, length(uv * vec2(0.72, 1.0))) * 0.45;
   
@@ -633,13 +634,13 @@ export const SHADER_PRESETS: FlamePreset[] = [
   }
   `,
       parameters: {
-        speed: 0.95,
-        turbulence: 0.85,
-        colorInner: "#fff4c2",
-        colorOuter: "#ff4f18",
+        speed: 1.02,
+        turbulence: 0.92,
+        colorInner: "#fff7d0",
+        colorOuter: "#ff6422",
         wind: 0.08,
-        scale: 1.0,
-        intensity: 1.15,
+        scale: 0.82,
+        intensity: 1.35,
       },
       shaderCode: `precision mediump float;
   uniform vec2 u_resolution;

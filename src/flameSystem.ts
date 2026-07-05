@@ -164,8 +164,8 @@ export const adaptMotionToShader = (motion: FlameMotionRecipe, shaderId: string)
         clampMotion(0.36 + motion.speed * 0.42, 0.28, 1.55),
         clampMotion(0.42 + motion.turbulence * 0.36, 0.32, 1.22),
         clampMotion(motion.wind * 0.42, -0.55, 0.55),
-        clampMotion(0.92 + (motion.scale - 1) * 0.5, 0.72, 1.36),
-        clampMotion(0.86 + (motion.intensity - 1) * 0.48, 0.58, 1.55),
+        clampMotion(0.82 + (motion.scale - 1) * 0.46, 0.62, 1.22),
+        clampMotion(1.04 + (motion.intensity - 1) * 0.56, 0.72, 1.72),
       );
     case "natal_red_gold":
     default:
