@@ -6,9 +6,11 @@ interface EditorViewProps {
   onChange: (newCode: string) => void;
   compileError: string | null;
   onReset: () => void;
+  readOnly?: boolean;
+  readOnlyReason?: string;
 }
 
-export default function EditorView({ code, onChange, compileError, onReset }: EditorViewProps) {
+export default function EditorView({ code, onChange, compileError, onReset, readOnly = false, readOnlyReason }: EditorViewProps) {
   const [copied, setCopied] = useState(false);
   const [internalCode, setInternalCode] = useState(code);
 
@@ -24,6 +26,7 @@ export default function EditorView({ code, onChange, compileError, onReset }: Ed
   };
 
   const handleTextareaChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+    if (readOnly) return;
     const val = e.target.value;
     setInternalCode(val);
     onChange(val);
@@ -64,6 +67,12 @@ export default function EditorView({ code, onChange, compileError, onReset }: Ed
 
       {/* Code Textarea container */}
       <div className="relative flex-1 min-h-[300px] flex flex-col border border-slate-850 rounded-xl overflow-hidden bg-slate-950 font-mono text-xs">
+        {readOnly && (
+          <div className="border-b border-orange-500/20 bg-orange-500/10 px-3 py-2 text-[11px] text-orange-100/90 font-sans leading-relaxed">
+            {readOnlyReason || "当前 Shader 是只读原型，可复制查看，但不能直接改写。"}
+          </div>
+        )}
+
         {/* Line Numbers Sidebar + Textarea */}
         <div className="relative flex-1 flex overflow-hidden">
           {/* Custom fake line numbers for aesthetic */}
@@ -78,8 +87,11 @@ export default function EditorView({ code, onChange, compileError, onReset }: Ed
             id="glsl-shader-code-textarea"
             value={internalCode}
             onChange={handleTextareaChange}
+            readOnly={readOnly}
             spellCheck="false"
-            className="flex-1 bg-transparent border-0 text-slate-200 p-3 py-3 h-full resize-none focus:outline-none focus:ring-0 leading-5 whitespace-pre overflow-x-auto overflow-y-auto selection:bg-orange-500/20 font-mono text-xs"
+            className={`flex-1 bg-transparent border-0 p-3 py-3 h-full resize-none focus:outline-none focus:ring-0 leading-5 whitespace-pre overflow-x-auto overflow-y-auto selection:bg-orange-500/20 font-mono text-xs ${
+              readOnly ? "text-slate-400 cursor-text" : "text-slate-200"
+            }`}
           />
         </div>
 
@@ -116,7 +128,7 @@ export default function EditorView({ code, onChange, compileError, onReset }: Ed
       <div className="p-3 bg-slate-900/40 border border-slate-900 rounded-xl flex gap-2">
         <Info className="w-3.5 h-3.5 text-blue-400 shrink-0 mt-0.5" />
         <p className="text-[11px] text-slate-400 leading-normal font-sans">
-          <b>着色器小提示:</b> WebGL着色器运行在您的GPU上。您可以在这里直接编辑 GLSL ES 1.0 代码，例如修改 <b>gl_FragColor</b> 的颜色向量或计算因子。参数将立即在左侧画布上渲染！
+          <b>着色器小提示:</b> WebGL 着色器运行在 GPU 上。Shader 原型用于确定底层视觉算法；焰色、状态和合盘 tab 负责生成可保存的设计配方。
         </p>
       </div>
     </div>

@@ -49,6 +49,8 @@ import {
 } from "./flameSystem";
 
 const ACTIVE_USER_ID_KEY = "flame_active_user_id";
+const SHADER_PROTOTYPE_IDS = new Set(["natal_red_gold", "procedural_candle_flame", "volumetric_core_column", "emberlight_single_pass"]);
+
 const scopedStorageKey = (key: string) => {
   const userId = localStorage.getItem(ACTIVE_USER_ID_KEY);
   return userId ? `${key}:${userId}` : key;
@@ -56,6 +58,10 @@ const scopedStorageKey = (key: string) => {
 
 // Helper functions to manage persistence of customized presets
 const getSavedParams = (presetId: string, defaultParams: FlamePreset["parameters"]): FlamePreset["parameters"] => {
+  if (SHADER_PROTOTYPE_IDS.has(presetId)) {
+    return { ...defaultParams };
+  }
+
   try {
     const savedDict = localStorage.getItem(scopedStorageKey("flame_custom_params_dict"));
     if (savedDict) {
@@ -71,6 +77,10 @@ const getSavedParams = (presetId: string, defaultParams: FlamePreset["parameters
 };
 
 const saveParams = (presetId: string, params: FlamePreset["parameters"]) => {
+  if (SHADER_PROTOTYPE_IDS.has(presetId)) {
+    return;
+  }
+
   try {
     const savedDict = localStorage.getItem(scopedStorageKey("flame_custom_params_dict"));
     const dict = savedDict ? JSON.parse(savedDict) : {};
@@ -82,6 +92,10 @@ const saveParams = (presetId: string, params: FlamePreset["parameters"]) => {
 };
 
 const getSavedShader = (presetId: string, defaultShader: string): string => {
+  if (SHADER_PROTOTYPE_IDS.has(presetId)) {
+    return defaultShader;
+  }
+
   try {
     const savedDict = localStorage.getItem(scopedStorageKey("flame_custom_shader_dict"));
     if (savedDict) {
@@ -107,6 +121,10 @@ const getSavedShader = (presetId: string, defaultShader: string): string => {
 };
 
 const saveShader = (presetId: string, shaderCode: string) => {
+  if (SHADER_PROTOTYPE_IDS.has(presetId)) {
+    return;
+  }
+
   try {
     const savedDict = localStorage.getItem(scopedStorageKey("flame_custom_shader_dict"));
     const dict = savedDict ? JSON.parse(savedDict) : {};
@@ -145,7 +163,7 @@ const CATEGORY_LABELS: Record<FlamePreset["category"], string> = {
   fantasy: "探索",
 };
 
-const SHADER_PRESET_IDS = new Set(["natal_red_gold", "procedural_candle_flame", "volumetric_core_column", "emberlight_single_pass"]);
+const SHADER_PRESET_IDS = SHADER_PROTOTYPE_IDS;
 const SHADER_PRESETS = FLAME_PRESETS.filter((preset) => SHADER_PRESET_IDS.has(preset.id));
 const DEFAULT_SHADER_PRESET = SHADER_PRESETS[0] || FLAME_PRESETS[0];
 
@@ -600,6 +618,10 @@ export default function App() {
 
   // GLSL Shader source edit handler
   const handleShaderCodeChange = (newCode: string) => {
+    if (SHADER_PRESET_IDS.has(activePreset.id)) {
+      return;
+    }
+
     setCurrentShaderCode(newCode);
     saveShader(activePreset.id, newCode);
   };
@@ -951,6 +973,8 @@ export default function App() {
   const reactionShaderCode = FLAME_PRESETS.find((preset) => preset.id === "synastry_resonance")?.shaderCode || currentShaderCode;
   const activeRenderPasses = currentShaderCode === activePreset.shaderCode ? activePreset.renderPasses : undefined;
   const activeCommonCode = currentShaderCode === activePreset.shaderCode ? activePreset.commonCode : undefined;
+  const isShaderPrototypePreview = activeTab === "shader" && SHADER_PRESET_IDS.has(activePreset.id);
+  const previewParams = isShaderPrototypePreview ? activePreset.parameters : customParams;
   const leftOpacity = reactionPreview ? Math.max(0.18, 1 - reactionProgress * 0.55) : 1;
   const rightOpacity = reactionPreview ? Math.max(0.18, 1 - reactionProgress * 0.55) : 1;
   const resultOpacity = reactionPreview ? Math.max(0, (reactionProgress - 0.28) / 0.72) : 0;
@@ -1076,7 +1100,7 @@ export default function App() {
             shaderCode={currentShaderCode}
             commonCode={activeCommonCode}
             renderPasses={activeRenderPasses}
-            parameters={customParams}
+            parameters={previewParams}
             paused={isPaused}
             onFpsChange={setFps}
             onCompileError={setCompileError}
@@ -1226,7 +1250,7 @@ export default function App() {
                   用来即时观察当前焰色、状态和反应参数，不代表某个真实用户的测试结果。
                 </p>
                 <div className="flex items-center gap-2 mt-3">
-                  <FlameSwatch core={customParams.colorInner} edge={customParams.colorOuter} />
+                  <FlameSwatch core={previewParams.colorInner} edge={previewParams.colorOuter} />
                   <span className="text-[10px] font-mono text-slate-500">
                     {selectedStateId ? flameStates.find((state) => state.id === selectedStateId)?.name : "自定义状态"}
                   </span>
@@ -1285,7 +1309,7 @@ export default function App() {
                       Shader 选项
                     </h3>
                     <p className="text-xs text-slate-400 leading-relaxed font-sans">
-                      先选一个适合产品语义的火焰母版，再到焰色、状态和源码里细调。本页用于探索本命焰、今日状态和合盘反应的视觉方向。
+                      这里是只读 Shader 原型库。后续在焰色、状态和合盘中调整的参数只会形成设计配方，不会写回或改变这里的原型。
                     </p>
                   </div>
 
@@ -1689,6 +1713,8 @@ export default function App() {
                     onChange={handleShaderCodeChange}
                     compileError={compileError}
                     onReset={handleResetShader}
+                    readOnly={SHADER_PRESET_IDS.has(activePreset.id)}
+                    readOnlyReason="当前 Shader 来自只读原型库。请在焰色、状态或合盘里调整设计配方，避免把母版改成某个临时版本。"
                   />
                 </div>
               )}
