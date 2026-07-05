@@ -3,12 +3,13 @@ import type { FlamePreset } from "./types";
 export const SHADER_PRESETS: FlamePreset[] = [
   {
       id: "natal_red_gold",
-      name: "本命之焰 · 赤金",
-      nameEn: "Natal Red-Gold",
+      name: "3D Fire",
+      nameEn: "3D Fire",
       category: "natal",
-      description: "单通道 Raymarching 体积火焰。用于验证焰色、状态参数和源码编辑是否能稳定驱动同一套基础火焰结构。",
+      description: "适合作为本命焰的基础母版：火形有体积感，中心明亮，外缘容易染色。可以优先用来探索赤金焰、红焰，以及“明燃”“炽烈”这类生命力很强的状态。",
       technique: "Raymarching",
-      sourceLabel: "Shadertoy: 3XXSWS",
+      techTags: ["Raymarching", "Single pass", "Volumetric"],
+      sourceLabel: "Shadertoy: 3D Fire",
       sourceUrl: "https://www.shadertoy.com/view/3XXSWS",
       parameters: {
         speed: 1.2,
@@ -94,13 +95,14 @@ export const SHADER_PRESETS: FlamePreset[] = [
     },
   {
       id: "procedural_candle_flame",
-      name: "烛焰 · Shadertoy 纹理",
-      nameEn: "Procedural Candle Flame",
+      name: "Candle Flame · 烛焰",
+      nameEn: "Candle Flame",
       category: "fantasy",
-      description: "2D 噪声遮罩火焰。保留 iChannel0 噪声采样、蜡烛轮廓、固定三段色阶和蓝色边缘光，便于对照 Shadertoy 原始效果。",
+      description: "适合做更安静、仪式感更强的个人焰色。轮廓稳定，颜色层次清楚，适合探索“暗燃”“熄弱”，或今日焰色里轻微偏移后的低强度火苗。",
       technique: "2D Noise Mask",
+      techTags: ["2D mask", "Noise texture", "Single pass"],
       sourceLabel: "Shadertoy: Candle Flame",
-      sourceUrl: "https://www.shadertoy.com/view/XsjBRm",
+      sourceUrl: "https://www.shadertoy.com/view/Xd2BRc",
       parameters: {
         speed: 0.65,
         turbulence: 0.55,
@@ -223,12 +225,13 @@ export const SHADER_PRESETS: FlamePreset[] = [
     },
   {
       id: "volumetric_core_column",
-      name: "体积火焰 · 熔核烟柱",
-      nameEn: "Volumetric Core Column",
+      name: "fireball",
+      nameEn: "fire ball_yf",
       category: "fantasy",
-      description: "Raymarching + simplex noise 的体积火焰实验。用于观察密度噪声、内部空洞、拖拽旋转和高亮区域的性能成本。",
-      technique: "Raymarching",
-      sourceLabel: "Shadertoy: WcK3Rt",
+      description: "适合探索“点燃”和“爆燃”的瞬间：火体更像从核心向外撑开，内部有空腔和透明感。可用来验证合盘反应里两团火焰被触发、升温、互相点亮的视觉方向。",
+      technique: "Raymarch: sphere + cylinder + glow",
+      techTags: ["Raymarching", "Sphere + cylinder", "Glow"],
+      sourceLabel: "Shadertoy: fire ball_yf",
       sourceUrl: "https://www.shadertoy.com/view/WcK3Rt",
       parameters: {
         speed: 0.8,
@@ -357,12 +360,13 @@ export const SHADER_PRESETS: FlamePreset[] = [
     },
   {
       id: "emberlight_single_pass",
-      name: "余烬光幕 · Emberlight 2",
-      nameEn: "Emberlight 2 Multi-pass",
+      name: "Emberlight 2 · 余烬",
+      nameEn: "Emberlight 2",
       category: "fantasy",
-      description: "按已取得源码接入 Common、Buffer B、Image 与 Sound 记录。平台会用 Buffer B 的上一帧反馈生成火焰主体，再补一层扰动和 bloom 后交给 Image pass 合成；Sound 已保存但暂未播放。",
+      description: "适合探索关系焰色里的“灼烧”“净化”和余温：亮部厚重，边缘有拖影，燃烧后会留下残光。可以用来判断合盘反应从过热到沉淀的画面氛围。",
       technique: "Multi-pass",
-      sourceLabel: "Shadertoy: w3lSR8",
+      techTags: ["Multi-pass", "Feedback", "Bloom"],
+      sourceLabel: "Shadertoy: Emberlight 2",
       sourceUrl: "https://www.shadertoy.com/view/w3lSR8",
       commonCode: `
   float hash(vec2 p)

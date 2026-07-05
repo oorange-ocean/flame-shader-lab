@@ -19,6 +19,7 @@ export interface FlamePreset {
   category: "natal" | "transit" | "synastry" | "fantasy";
   description: string;
   technique?: string;
+  techTags?: string[];
   sourceLabel?: string;
   sourceUrl?: string;
   commonCode?: string;

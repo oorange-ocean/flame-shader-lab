@@ -1278,7 +1278,7 @@ export default function App() {
                       Shader 选项
                     </h3>
                     <p className="text-xs text-slate-400 leading-relaxed font-sans">
-                      先选择火焰的底层视觉算法，再到焰色、状态和源码里继续细调。这里切换的是 shader 结构，不是单个颜色。
+                      先选一个适合产品语义的火焰母版，再到焰色、状态和源码里细调。本页用于探索本命焰、今日状态和合盘反应的视觉方向。
                     </p>
                   </div>
 
@@ -1303,9 +1303,16 @@ export default function App() {
                               <FlameSwatch core={preset.parameters.colorInner} edge={preset.parameters.colorOuter} />
                               <span className="font-semibold text-sm text-slate-200 truncate">{preset.name}</span>
                             </div>
-                            <span className="text-[10px] font-mono text-slate-500 shrink-0">
-                              {preset.technique || "GLSL"}
-                            </span>
+                            <div className="flex flex-wrap justify-end gap-1 shrink-0 max-w-[46%]">
+                              {(preset.techTags || [preset.technique || "GLSL"]).map((tag) => (
+                                <span
+                                  key={tag}
+                                  className="rounded-md border border-slate-800 bg-slate-950/70 px-1.5 py-0.5 text-[9px] font-mono uppercase tracking-wide text-slate-500"
+                                >
+                                  {tag}
+                                </span>
+                              ))}
+                            </div>
                           </div>
                           <p className="text-[11px] text-slate-400 leading-relaxed mt-2">{preset.description}</p>
                         </button>
@@ -1318,10 +1325,11 @@ export default function App() {
                               href={preset.sourceUrl}
                               target="_blank"
                               rel="noreferrer"
-                              className="shrink-0 text-[10px] font-mono text-orange-300 hover:text-orange-200 transition-colors inline-flex items-center gap-1"
+                              title={preset.sourceLabel || "打开 Shadertoy 来源"}
+                              aria-label={preset.sourceLabel || "打开 Shadertoy 来源"}
+                              className="shrink-0 h-7 w-7 rounded-md border border-slate-800 bg-slate-950/70 text-orange-300 hover:text-orange-200 hover:border-orange-500/50 transition-colors inline-flex items-center justify-center"
                             >
-                              {preset.sourceLabel || "Source"}
-                              <ExternalLink className="w-3 h-3" />
+                              <ExternalLink className="w-3.5 h-3.5" />
                             </a>
                           ) : (
                             <span className="shrink-0 text-[10px] font-mono text-slate-500">
