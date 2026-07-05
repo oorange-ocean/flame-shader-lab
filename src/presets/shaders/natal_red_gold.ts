@@ -2,7 +2,7 @@ import type { FlamePreset } from "../types";
 
 export const natalRedGold: FlamePreset = {
   id: "natal_red_gold",
-  name: "3D Fire",
+  name: "3D Fire · 立体焰",
   nameEn: "3D Fire",
   category: "natal",
   description: "适合作为本命焰的基础母版：火形有体积感，中心明亮，外缘容易染色。可以优先用来探索赤金焰、红焰，以及“明燃”“炽烈”这类生命力很强的状态。",

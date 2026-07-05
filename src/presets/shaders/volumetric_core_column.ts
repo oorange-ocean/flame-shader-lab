@@ -2,7 +2,7 @@ import type { FlamePreset } from "../types";
 
 export const volumetricCoreColumn: FlamePreset = {
   id: "volumetric_core_column",
-  name: "fireball",
+  name: "Fireball · 火球",
   nameEn: "fire ball_yf",
   category: "fantasy",
   description: "适合探索火体从核心向外撑开的视觉方向：内部有空腔和透明感，外缘 glow 明显。后续可作为密度场碰撞原型的参考素材。",
